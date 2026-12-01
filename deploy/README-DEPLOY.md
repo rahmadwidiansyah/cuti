@@ -77,18 +77,26 @@ Audit T7 — seed demo di produksi (`NODE_ENV=production`) kini menolak berjalan
 
 Kata sandi demo juga tidak pernah dicetak ke log kontainer.
 
-### Menjalankan seed dari image produksi
+### Menjalankan migrasi dan seed dari image produksi
 
 Image final memakai `ENTRYPOINT ["node"]`, sehingga perintah sekali jalan cukup
 menuliskan path file JS. Tidak perlu `sh`, `npm`, `npx`, atau `tsx`:
 
 ```bash
 # Service "app" (deploy/docker-compose.yml)
+docker compose -f docker-compose.yml run --rm app ./server/migrate.js
 docker compose -f docker-compose.yml run --rm app ./server/seed-demo.js
 
 # Bila service di compose Anda diberi nama "Cuti"
+docker compose run --rm Cuti ./server/migrate.js
 docker compose run --rm Cuti ./server/seed-demo.js
 ```
+
+Migrasi inkremental (`server/migrations/*.sql`) juga dijalankan otomatis oleh API
+saat start. Perintah manual di atas berguna untuk kontrol tersendiri, terutama
+sebelum seed pada database yang baru dibuat. Database kosong tetap harus
+mendapat skema dasar dari `Database/001_schema.sql` dan `Database/002_seed.sql`
+terlebih dahulu.
 
 `DATABASE_URL` (atau pasangan `DB_*`) dan `DEMO_PASSWORD` tetap dibaca dari
 `env_file`. Di produksi (`NODE_ENV=production`) seed menolak kata sandi publik

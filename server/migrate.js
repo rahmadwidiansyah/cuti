@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import pg from 'pg'
 
 /**
  * Menjalankan file SQL migration secara idempoten.
@@ -35,5 +36,34 @@ export async function runMigrations(pool) {
     } finally {
       client.release()
     }
+  }
+}
+
+// CLI: `node server/migrate.js` (dipanggil langsung dari image produksi).
+// Modul ini juga di-import oleh server/index.js; blok ini hanya jalan bila
+// menjadi entry point, bukan saat di-import.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const config = process.env.DATABASE_URL
+    ? { connectionString: process.env.DATABASE_URL }
+    : {
+        host: process.env.DB_HOST,
+        port: Number(process.env.DB_PORT || 5432),
+        database: process.env.DB_DATABASE,
+        user: process.env.DB_USERNAME,
+        password: process.env.DB_PASSWORD,
+      }
+  if (!config.connectionString && (!config.host || !config.database || !config.user)) {
+    console.error('[migrate] Atur DATABASE_URL atau DB_HOST, DB_DATABASE, dan DB_USERNAME.')
+    process.exit(1)
+  }
+  const pool = new pg.Pool(config)
+  try {
+    await runMigrations(pool)
+    console.log('[migrate] selesai.')
+  } catch (error) {
+    console.error('[migrate] gagal:', error.message)
+    process.exitCode = 1
+  } finally {
+    await pool.end()
   }
 }
