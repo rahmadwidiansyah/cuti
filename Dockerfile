@@ -37,6 +37,7 @@ COPY server ./server
 COPY --from=build /app/dist ./dist
 COPY deploy/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY deploy/entrypoint.mjs /usr/local/bin/entrypoint.mjs
 COPY deploy/verify /usr/local/bin/verify
 
 RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/verify/*.sh \
@@ -44,6 +45,12 @@ RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/verify/*.sh \
     && chown -R node:node /app/server/storage
 
 EXPOSE 80
+
+# ENTRYPOINT node membuat perintah sekali jalan langsung dijalankan node,
+# misalnya: docker compose run --rm app ./server/seed-demo.js
+# Startup normal tetap memakai entrypoint.mjs lewat CMD di bawah.
+ENTRYPOINT ["node"]
+CMD ["/usr/local/bin/entrypoint.mjs"]
 
 # Stage 4a: verifikasi dependensi.
 FROM runtime AS verify-deps
@@ -63,4 +70,4 @@ RUN rm -rf /usr/local/bin/verify /tmp/verified-deps /tmp/verified-layout
 
 # Stage 6: image akhir.
 FROM verify AS app
-CMD ["/usr/local/bin/entrypoint.sh"]
+# ENTRYPOINT dan CMD diwariskan dari stage runtime.

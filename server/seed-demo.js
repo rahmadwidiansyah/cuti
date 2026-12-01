@@ -95,6 +95,8 @@ async function seedAccount(client, account) {
   const position = await client.query('SELECT id FROM cuti.positions WHERE name = $1', [e.position])
   if (!unit.rowCount) throw new Error(`Unit ${e.unit} tidak ditemukan.`)
   if (!position.rowCount) throw new Error(`Jabatan ${e.position} tidak ditemukan.`)
+  // profession hanya diisi untuk KONTRAK, dengan nilai yang diizinkan schema.
+  const profession = e.category === 'KONTRAK' ? e.position.toUpperCase() : null
 
   let employeeId
   const currentEmployee = await client.query(
@@ -112,7 +114,7 @@ async function seedAccount(client, account) {
        RETURNING id`,
       [
         userId, e.nip || null, e.nik || null, account.fullName, e.category,
-        e.position, unit.rows[0].id, position.rows[0].id, account.email,
+        profession, unit.rows[0].id, position.rows[0].id, account.email,
       ],
     )
     employeeId = inserted.rows[0].id
@@ -126,7 +128,7 @@ async function seedAccount(client, account) {
        SELECT 1 FROM cuti.employee_assignments
        WHERE employee_id = $1 AND effective_to IS NULL
      )`,
-    [employeeId, unit.rows[0].id, position.rows[0].id, e.position],
+    [employeeId, unit.rows[0].id, position.rows[0].id, profession],
   )
 }
 
