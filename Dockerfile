@@ -34,6 +34,8 @@ RUN apk add --no-cache nginx su-exec \
 COPY package.json ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY server ./server
+# Skema dasar dibutuhkan migrate.js untuk menginisialisasi database kosong.
+COPY Database/001_schema.sql Database/002_seed.sql Database/004_work_teams.sql ./server/database/
 COPY --from=build /app/dist ./dist
 COPY deploy/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh

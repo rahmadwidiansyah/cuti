@@ -324,6 +324,21 @@ ON CONFLICT (from_status, to_status) DO UPDATE
         description = excluded.description;
 
 -- ---------------------------------------------------------------------
+-- Jabatan dasar (dipakai seed demo dan data pegawai)
+-- ---------------------------------------------------------------------
+
+INSERT INTO positions (code, name, position_type) VALUES
+    ('ANALIS_SDM', 'Analis SDM Aparatur Ahli Madya', 'FUNCTIONAL'),
+    ('KASUBAG_TU', 'Kepala Subbagian Tata Usaha',    'STRUCTURAL'),
+    ('KEPSTA',     'Kepala Staf',                    'STRUCTURAL'),
+    ('PPK',        'Pejabat Pembuat Komitmen',       'FUNCTIONAL'),
+    ('STAF',       'Staf',                           'FUNCTIONAL'),
+    ('PENGEMUDI',  'Pengemudi',                      'PROFESSIONAL')
+ON CONFLICT (code) DO UPDATE
+    SET name = excluded.name,
+        position_type = excluded.position_type;
+
+-- ---------------------------------------------------------------------
 -- Unit contoh (ganti dengan struktur institusi sebenarnya)
 -- ---------------------------------------------------------------------
 

@@ -1,15 +1,63 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+
+const root = path.dirname(fileURLToPath(import.meta.url))
+const migrationsDir = path.join(root, 'migrations')
+const baseDir = path.join(root, 'database')
+
+async function applyBaseSql(pool, filename) {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS public.cuti_base_migrations (
+      filename varchar(255) PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )
+  `)
+  const applied = await pool.query(
+    'SELECT 1 FROM public.cuti_base_migrations WHERE filename = $1',
+    [filename],
+  )
+  if (applied.rowCount) return
+  const sql = await readFile(path.join(baseDir, filename), 'utf8')
+  const client = await pool.connect()
+  try {
+    await client.query(sql)
+    await client.query('INSERT INTO public.cuti_base_migrations (filename) VALUES ($1)', [filename])
+    console.log(`[migrate] skema dasar diterapkan: ${filename}`)
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw new Error(`Skema dasar ${filename} gagal: ${error.message}`)
+  } finally {
+    client.release()
+  }
+}
+
+async function baseSqlAvailable() {
+  try {
+    await access(baseDir)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * Menjalankan file SQL migration secara idempoten.
  * Setiap file dicatat di cuti.schema_migrations agar tidak dijalankan dua kali.
  */
 export async function runMigrations(pool) {
-  const root = path.dirname(fileURLToPath(import.meta.url))
-  const dir = path.join(root, 'migrations')
+  if (await baseSqlAvailable()) {
+    const schema = await pool.query(
+      "SELECT 1 FROM information_schema.schemata WHERE schema_name = 'cuti'",
+    )
+    if (!schema.rowCount) {
+      await applyBaseSql(pool, '001_schema.sql')
+      await applyBaseSql(pool, '002_seed.sql')
+    }
+    // 004 aman dijalankan ulang (CREATE TABLE IF NOT EXISTS + ON CONFLICT).
+    await applyBaseSql(pool, '004_work_teams.sql')
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS cuti.schema_migrations (
@@ -18,11 +66,11 @@ export async function runMigrations(pool) {
     )
   `)
 
-  const files = (await readdir(dir)).filter(f => f.endsWith('.sql')).sort()
+  const files = (await readdir(migrationsDir)).filter(f => f.endsWith('.sql')).sort()
   for (const filename of files) {
     const applied = await pool.query('SELECT 1 FROM cuti.schema_migrations WHERE filename = $1', [filename])
     if (applied.rowCount) continue
-    const sql = await readFile(path.join(dir, filename), 'utf8')
+    const sql = await readFile(path.join(migrationsDir, filename), 'utf8')
     const client = await pool.connect()
     try {
       await client.query('BEGIN')

@@ -10,7 +10,10 @@ coverage
 deploy/data
 deploy/.env
 server/storage
-Database
+Database/*
+!Database/001_schema.sql
+!Database/002_seed.sql
+!Database/004_work_teams.sql
 
 server/tests
 

@@ -92,11 +92,13 @@ docker compose run --rm Cuti ./server/migrate.js
 docker compose run --rm Cuti ./server/seed-demo.js
 ```
 
-Migrasi inkremental (`server/migrations/*.sql`) juga dijalankan otomatis oleh API
-saat start. Perintah manual di atas berguna untuk kontrol tersendiri, terutama
-sebelum seed pada database yang baru dibuat. Database kosong tetap harus
-mendapat skema dasar dari `Database/001_schema.sql` dan `Database/002_seed.sql`
-terlebih dahulu.
+Pada database kosong, `migrate.js` otomatis menerapkan skema dasar
+(`001_schema.sql`, `002_seed.sql`, `004_work_teams.sql`) sebelum migration
+inkremental `server/migrations/*.sql`. Jadi cukup jalankan migrate lalu seed
+seperti di atas — tidak perlu `psql` atau file SQL manual.
+
+Migrasi inkremental juga dijalankan otomatis oleh API saat start. Perintah manual
+berguna untuk kontrol tersendiri; keduanya idempoten dan aman diulang.
 
 `DATABASE_URL` (atau pasangan `DB_*`) dan `DEMO_PASSWORD` tetap dibaca dari
 `env_file`. Di produksi (`NODE_ENV=production`) seed menolak kata sandi publik
