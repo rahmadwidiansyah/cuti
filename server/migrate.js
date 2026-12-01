@@ -33,6 +33,27 @@ async function applyBaseSql(pool, filename) {
   }
 }
 
+// Jalankan ulang tanpa cek cuti_base_migrations — untuk file idempoten seperti
+// 004_work_teams.sql yang berisi CREATE OR REPLACE VIEW dan CREATE TABLE IF NOT EXISTS.
+async function forceApplyBaseSql(pool, filename) {
+  const sql = await readFile(path.join(baseDir, filename), 'utf8')
+  const client = await pool.connect()
+  try {
+    await client.query(sql)
+    // Pastikan baris ada di tabel tracking (untuk database baru yang belum punya).
+    await pool.query(
+      `INSERT INTO public.cuti_base_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING`,
+      [filename],
+    )
+    console.log(`[migrate] skema dasar diperbarui: ${filename}`)
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw new Error(`Skema dasar ${filename} gagal: ${error.message}`)
+  } finally {
+    client.release()
+  }
+}
+
 async function baseSqlAvailable() {
   try {
     await access(baseDir)
@@ -55,8 +76,10 @@ export async function runMigrations(pool) {
       await applyBaseSql(pool, '001_schema.sql')
       await applyBaseSql(pool, '002_seed.sql')
     }
-    // 004 aman dijalankan ulang (CREATE TABLE IF NOT EXISTS + ON CONFLICT).
-    await applyBaseSql(pool, '004_work_teams.sql')
+    // 004 selalu dijalankan ulang setiap startup — berisi CREATE TABLE IF NOT EXISTS
+    // dan CREATE OR REPLACE VIEW sehingga idempoten. Ini memastikan v_employee_directory
+    // selalu up-to-date meski database sudah ada dari deployment sebelumnya.
+    await forceApplyBaseSql(pool, '004_work_teams.sql')
   }
 
   await pool.query(`
