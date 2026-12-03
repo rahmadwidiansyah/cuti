@@ -81,8 +81,10 @@ function stageStatus(stage) {
           <StatusPill :status="request.status" />
           <span class="rd-chip">{{ categoryLabels[request.employeeCategory] || request.employeeCategory }}</span>
           <span class="rd-chip">Rute {{ routeLabel || '-' }}</span>
+          <span v-if="request.availableDays !== null && request.availableDays !== undefined" class="rd-chip rd-balance-chip">{{ request.availableDays }} sisa</span>
         </div>
         <p class="rd-meta">Diajukan {{ formatDateTime(request.submittedAt) }} · {{ request.workingDays }} hari kerja · {{ request.employeeName }}</p>
+        <p v-if="request.identity" class="rd-identity"><span>Identitas: <b>{{ request.identity }}</b></span> · <span>Unit: <b>{{ request.employeeUnitName || '—' }}</b></span> · <span>Jabatan: <b>{{ request.employeePositionName || '—' }}</b></span></p>
       </div>
       <div class="rd-actions">
         <a class="button button-secondary" :href="`/api/requests/${request.id}/preview-document`" target="_blank" rel="noopener">
@@ -208,6 +210,9 @@ function stageStatus(stage) {
 .rd-chip { display:inline-flex; align-items:center; min-height:22px; padding:3px 8px; border:1px solid var(--neutral-border); border-radius:999px; background:var(--neutral-bg); color:var(--neutral-text); font-size:10px; font-weight:650; letter-spacing:0.04em; text-transform:uppercase; }
 .rd-chip-blue { background:var(--info-bg); border-color:var(--info-border); color:var(--info-text); }
 .rd-meta { margin:12px 0 0; color:var(--muted); font-size:12px; }
+.rd-identity { margin:6px 0 0; color:var(--muted); font-size:11px; }
+.rd-identity b { color:var(--ink); font-weight:600; }
+.rd-balance-chip { background:var(--success-bg); border-color:var(--success-border); color:var(--success-text); }
 .rd-grid { display:grid; grid-template-columns:minmax(0, 716fr) minmax(0, 392fr); gap:20px; align-items:start; }
 .rd-panel { min-width:0; padding:20px; border:1px solid var(--border); border-radius:var(--radius-panel); background:var(--card); }
 .rd-panel h2 { margin:0 0 12px; color:var(--ink); font-size:16px; font-weight:600; }
