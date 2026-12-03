@@ -534,7 +534,7 @@ onUnmounted(() => {
           <span class="sr-only">Cari nama pegawai</span>
           <input v-model="draft.q" type="search" placeholder="Cari nama atau NIP…" />
         </label>
-        <label class="peg-select">
+        <label class="peg-select peg-flex">
           <span class="sr-only">Unit kerja</span>
           <select v-model="draft.unitId">
             <option value="">Semua unit kerja</option>
@@ -542,7 +542,7 @@ onUnmounted(() => {
           </select>
           <ChevronDown :size="14" aria-hidden="true" />
         </label>
-        <label class="peg-select">
+        <label class="peg-select peg-flex">
           <span class="sr-only">Kategori pegawai</span>
           <select v-model="draft.category">
             <option value="">Semua kategori</option>
@@ -552,7 +552,7 @@ onUnmounted(() => {
           </select>
           <ChevronDown :size="14" aria-hidden="true" />
         </label>
-        <label class="peg-select">
+        <label class="peg-select peg-flex">
           <span class="sr-only">Status cuti</span>
           <select v-model="draft.leaveStatus">
             <option value="">Semua status cuti</option>
@@ -570,45 +570,40 @@ onUnmounted(() => {
         <table class="peg-table">
           <thead>
             <tr>
-              <th>ID peg.</th><th>Pegawai</th><th>Unit kerja</th><th>Kuota tahunan</th>
-              <th>Sisa tahunan</th><th>Pemakaian<br />sakit</th><th>Pemakaian<br />alasan penting</th>
+              <th>ID peg.</th><th>Pegawai</th><th>Unit kerja</th>
+              <th>Sisa tahunan</th><th>Sakit</th><th>Alasan penting</th>
               <th>Status cuti</th><th>Cuti aktif / berikutnya</th><th aria-label="Lihat"></th>
             </tr>
           </thead>
           <tbody v-if="paged.length">
             <tr v-for="item in paged" :key="item.employeeId">
-              <td class="peg-identity">{{ item.identity || '-' }}</td>
+              <td class="peg-identity peg-tabular">{{ item.identity || '—' }}</td>
               <td>
                 <div class="peg-person">
                   <span class="peg-avatar" aria-hidden="true">{{ initials(item.fullName) }}</span>
                   <span>
                     <strong>{{ item.fullName }}</strong>
-                    <small>{{ categoryLabel[item.category] || item.category }} · {{ item.profession || item.positionName || '-' }}</small>
+                    <small class="peg-category-ellipsis" :title="`${categoryLabel[item.category] || item.category} · ${item.profession || item.positionName || ''}`">{{ categoryLabel[item.category] || item.category }} · {{ item.profession || item.positionName || '—' }}</small>
                   </span>
                 </div>
               </td>
-              <td>{{ item.unitName || '-' }}</td>
+              <td class="peg-unit-ellipsis" :title="item.unitName || ''">{{ item.unitName || '—' }}</td>
               <td>
                 <template v-if="item.balanceId">
-                  <strong class="peg-days">{{ num(item.allocatedDays) }} hari</strong>
-                  <small class="peg-days-note" :class="{ 'peg-positive': Number(item.adjustmentDays) > 0, 'peg-negative': Number(item.adjustmentDays) < 0 }">
-                    Penyesuaian {{ signed(item.adjustmentDays) }}
+                  <strong class="peg-days peg-tabular">{{ num(item.availableDays) }} <span class="peg-sub">dari {{ num(item.allocatedDays) }}</span></strong>
+                  <small v-if="Number(item.adjustmentDays) !== 0" class="peg-days-note" :class="{ 'peg-positive': Number(item.adjustmentDays) > 0, 'peg-negative': Number(item.adjustmentDays) < 0 }">
+                    penyesuaian {{ signed(item.adjustmentDays) }}
                   </small>
                 </template>
-                <span v-else class="peg-badge">Belum dialokasikan</span>
+                <span v-else class="peg-muted">—</span>
               </td>
+              <td class="peg-tabular">{{ item.sickDaysUsed ?? '—' }}</td>
+              <td class="peg-tabular">{{ item.importantReasonDaysUsed ?? '—' }}</td>
+              <td><StatusPill :status="item.leaveStatus" /></td>
               <td>
-                <span v-if="item.balanceId" class="peg-available" :class="{ 'peg-available-empty': Number(item.availableDays) <= 0 }">
-                  {{ num(item.availableDays) }} hari
-                </span>
-                <span v-else>-</span>
+                <span v-if="item.currentLeave?.startDate" class="peg-leave-range">{{ formatRange(item) }}</span>
+                <span v-else class="peg-muted">—</span>
               </td>
-              <td>{{ item.sickDaysUsed ?? '-' }} hari</td>
-              <td>{{ item.importantReasonDaysUsed ?? '-' }} hari</td>
-              <td>
-                <StatusPill :status="item.leaveStatus" />
-              </td>
-              <td><span class="peg-leave-range">{{ formatRange(item) }}</span></td>
               <td>
                 <button class="peg-icon-button" type="button" :aria-label="`Lihat detail ${item.fullName}`" @click="openDetail(item)">
                   <Eye :size="14" aria-hidden="true" />
@@ -630,10 +625,10 @@ onUnmounted(() => {
               <StatusPill :status="item.leaveStatus" />
             </div>
             <dl class="peg-card-facts">
-              <div><dt>Kuota</dt><dd>{{ item.balanceId ? `${num(item.allocatedDays)} hari` : '—' }}</dd></div>
-              <div><dt>Penyesuaian</dt><dd :class="{ 'peg-positive': Number(item.adjustmentDays) > 0, 'peg-negative': Number(item.adjustmentDays) < 0 }">{{ item.balanceId ? signed(item.adjustmentDays) : '—' }}</dd></div>
-              <div><dt>Terpakai</dt><dd>{{ item.balanceId ? num(item.usedDays) : '—' }}</dd></div>
-              <div><dt>Sisa</dt><dd>{{ item.balanceId ? num(item.availableDays) : '—' }}</dd></div>
+              <div><dt>Sisa tahunan</dt><dd>{{ item.balanceId ? `${num(item.availableDays)} dari ${num(item.allocatedDays)}` : '—' }}</dd></div>
+              <div><dt>Sakit</dt><dd>{{ item.sickDaysUsed ?? '—' }}</dd></div>
+              <div><dt>Alasan penting</dt><dd>{{ item.importantReasonDaysUsed ?? '—' }}</dd></div>
+              <div><dt>Cuti aktif</dt><dd class="peg-card-leave-inline">{{ formatRange(item) || '—' }}</dd></div>
             </dl>
             <p class="peg-card-leave">{{ formatRange(item) }}</p>
             <button class="button button-small button-secondary" type="button" @click="openDetail(item)">
@@ -690,7 +685,7 @@ onUnmounted(() => {
               <span class="sr-only">Cari nama pegawai</span>
               <input v-model="quota.draft.q" type="search" placeholder="Cari nama atau NIP…" />
             </label>
-            <label class="peg-select">
+            <label class="peg-select peg-flex">
               <span class="sr-only">Unit kerja</span>
               <select v-model="quota.draft.unitId">
                 <option value="">Semua unit kerja</option>
@@ -698,7 +693,7 @@ onUnmounted(() => {
               </select>
               <ChevronDown :size="14" aria-hidden="true" />
             </label>
-            <label class="peg-select">
+            <label class="peg-select peg-flex">
               <span class="sr-only">Kategori pegawai</span>
               <select v-model="quota.draft.category">
                 <option value="">Semua kategori</option>
@@ -708,7 +703,7 @@ onUnmounted(() => {
               </select>
               <ChevronDown :size="14" aria-hidden="true" />
             </label>
-            <label class="peg-select">
+            <label class="peg-select peg-flex">
               <span class="sr-only">Status pegawai</span>
               <select v-model="quota.draft.status">
                 <option value="">Semua status</option>
@@ -731,9 +726,9 @@ onUnmounted(() => {
             <table class="peg-table peg-quota-table">
               <thead>
                 <tr>
-                  <th>Pegawai</th><th>Unit kerja</th><th>Kategori</th><th>Kuota awal</th>
+                  <th>Pegawai</th><th>Unit</th><th>Kategori</th><th>Kuota awal</th>
                   <th>Penyesuaian</th><th>Terpakai</th><th>Reservasi</th><th>Tersedia</th>
-                  <th>Terakhir diubah</th><th aria-label="Aksi"></th>
+                  <th>Terakhir diubah</th><th style="width:108px">Aksi</th>
                 </tr>
               </thead>
               <tbody v-if="quotaPaged.length">
@@ -744,16 +739,18 @@ onUnmounted(() => {
                       <span><strong>{{ item.fullName }}</strong><small>{{ item.identity || 'NIP tidak tersedia' }}</small></span>
                     </div>
                   </td>
-                  <td>{{ item.unitName || '-' }}</td>
-                  <td>{{ categoryLabel[item.category] || item.category }}</td>
-                  <td>{{ item.balanceId ? num(item.allocatedDays) : '—' }}</td>
-                  <td :class="{ 'peg-positive': Number(item.adjustmentDays) > 0, 'peg-negative': Number(item.adjustmentDays) < 0 }">
+                  <td class="peg-unit-ellipsis" :title="item.unitName || ''">{{ item.unitName || '—' }}</td>
+                  <td class="peg-category-cell" :title="categoryLabel[item.category] || item.category">
+                    {{ categoryLabel[item.category] || item.category }}
+                  </td>
+                  <td class="peg-tabular peg-muted">{{ item.balanceId ? num(item.allocatedDays) : '—' }}</td>
+                  <td class="peg-tabular" :class="{ 'peg-positive': Number(item.adjustmentDays) > 0, 'peg-negative': Number(item.adjustmentDays) < 0 }">
                     {{ item.balanceId ? signed(item.adjustmentDays) : '—' }}
                   </td>
-                  <td>{{ item.balanceId ? num(item.usedDays) : '—' }}</td>
-                  <td>{{ item.balanceId ? num(item.reservedDays) : '—' }}</td>
-                  <td><strong>{{ item.balanceId ? num(item.availableDays) : '—' }}</strong></td>
-                  <td>{{ dateText(item.lastAdjustmentAt) }}</td>
+                  <td class="peg-tabular peg-muted">{{ item.balanceId ? num(item.usedDays) : '—' }}</td>
+                  <td class="peg-tabular peg-muted">{{ item.balanceId ? num(item.reservedDays) : '—' }}</td>
+                  <td class="peg-tabular"><strong>{{ item.balanceId ? num(item.availableDays) : '—' }}</strong></td>
+                  <td class="peg-tabular">{{ dateText(item.lastAdjustmentAt) }}</td>
                   <td>
                     <button class="button button-small button-secondary" type="button" @click="openQuotaDetail(item)">
                       Atur kuota
@@ -989,7 +986,6 @@ onUnmounted(() => {
                 </div>
               </header>
               <div class="peg-leave-summary">
-                <StatusPill :status="detail.employee.leaveStatus" />
                 <strong v-if="detail.employee.currentLeave">{{ formatRange(detail.employee) }}</strong>
                 <p v-else>Tidak ada cuti aktif atau berikutnya.</p>
                 <small v-if="detail.employee.currentLeave">{{ detail.employee.currentLeave.requestNumber }}</small>
@@ -1175,14 +1171,15 @@ onUnmounted(() => {
 }
 .peg-search input { width: 100%; border: 0; background: transparent; color: var(--text); font-size: 13px; }
 .peg-select { display: inline-flex; align-items: center; }
+.peg-select.peg-flex { flex: 1 1 150px; min-width: 0; }
 .peg-select select {
-  width: 145px; height: 40px; padding: 0 32px 0 12px;
+  width: 140px; height: 40px; padding: 0 32px 0 12px;
   border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--card);
-  color: var(--text); font-size: 13px; appearance: none; cursor: pointer;
+  color: var(--text); font-size: 13px; appearance: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.peg-year select { width: 120px; }
+.peg-year select { width: 140px; flex: 0 0 auto; }
 .peg-select svg { position: absolute; right: 10px; color: var(--muted); pointer-events: none; }
-.peg-filters .button { min-height: 40px; }
+.peg-filters .button { min-height: 40px; flex: 0 0 auto; }
 
 .peg-table-panel {
   min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-panel);
@@ -1190,27 +1187,28 @@ onUnmounted(() => {
 }
 .peg-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .peg-table th {
-  padding: 16px 16px 12px; border-bottom: 1px solid var(--border);
+  padding: 16px 12px 12px; border-bottom: 1px solid var(--border);
   color: var(--muted); font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em;
   text-align: left; text-transform: uppercase;
 }
-.peg-table th:nth-child(1) { width: 124px; }
-.peg-table th:nth-child(2) { width: 184px; }
-.peg-table th:nth-child(3) { width: 96px; }
-.peg-table th:nth-child(4) { width: 94px; }
-.peg-table th:nth-child(5) { width: 80px; }
-.peg-table th:nth-child(6) { width: 78px; }
+.peg-table th:nth-child(1) { width: 152px; }
+.peg-table th:nth-child(2) { width: 180px; }
+.peg-table th:nth-child(3) { width: 120px; }
+.peg-table th:nth-child(4) { width: 100px; }
+.peg-table th:nth-child(5) { width: 72px; }
+.peg-table th:nth-child(6) { width: 96px; }
 .peg-table th:nth-child(7) { width: 96px; }
-.peg-table th:nth-child(8) { width: 102px; }
-.peg-table th:nth-child(9) { width: 148px; }
-.peg-table th:nth-child(10) { width: 48px; }
-.peg-table th:nth-child(6),
-.peg-table th:nth-child(7) { line-height: 1.35; }
+.peg-table th:nth-child(8) { width: 140px; }
+.peg-table th:nth-child(9) { width: 48px; }
 .peg-table td {
-  padding: 12px 16px; border-bottom: 1px solid var(--divider);
+  padding: 10px 12px; border-bottom: 1px solid var(--divider);
   color: var(--text); font-size: 12px; vertical-align: middle;
 }
 .peg-identity { color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.peg-tabular { font-variant-numeric: tabular-nums; }
+.peg-muted { color: var(--muted); }
+.peg-category-ellipsis { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.peg-unit-ellipsis { max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peg-person { display: flex; align-items: center; gap: 10px; }
 .peg-avatar {
   width: 28px; height: 28px; flex: 0 0 auto; border-radius: 50%;
@@ -1221,17 +1219,10 @@ onUnmounted(() => {
 .peg-person strong { display: block; color: var(--ink); font-size: 11px; font-weight: 600; }
 .peg-person small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
 .peg-days { display: block; color: var(--ink); font-size: 11px; font-weight: 600; }
+.peg-sub { display: inline; color: var(--muted); font-size: 10px; font-weight: 400; margin-left: 2px; }
 .peg-days-note { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
-.peg-available { color: var(--ink); font-weight: 650; }
-.peg-available-empty { color: var(--danger-text); }
 .peg-positive { color: var(--success-text); }
 .peg-negative { color: var(--danger-text); }
-.peg-badge {
-  display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px;
-  border: 1px solid var(--warning-border); border-radius: 999px; font-size: 10px; font-weight: 650;
-  letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
-  background: var(--warning-bg); color: var(--warning-text);
-}
 .peg-leave-range {
   display: inline-flex; align-items: center; height: 22px; padding: 0 10px;
   border: 1px solid var(--border); border-radius: 999px; background: var(--card);
@@ -1261,6 +1252,7 @@ onUnmounted(() => {
 .peg-card-facts dd { margin: 2px 0 0; color: var(--ink); font-size: 12px; font-weight: 650; }
 .peg-card-leave { margin: 0; color: var(--muted); font-size: 11px; }
 .peg-card > .button { justify-content: center; }
+.peg-card-leave-inline { display: inline; color: var(--muted); font-size: 11px; }
 
 .peg-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .peg-year-inline select { min-width: 130px; }
@@ -1423,26 +1415,27 @@ onUnmounted(() => {
 .peg-history-go { color: var(--muted); }
 
 .peg-quota-panel .peg-table-panel { overflow-x: auto; }
-.peg-quota-table { table-layout: fixed; min-width: 1140px; }
-.peg-quota-table .peg-year select { width: 140px; }
-.peg-quota-table th:nth-child(1) { width: 210px; }
-.peg-quota-table th:nth-child(2) { width: 120px; }
+.peg-quota-table { table-layout: fixed; min-width: 900px; }
+.peg-quota-table th { padding: 16px 10px 12px; font-size: 9.5px; }
+.peg-quota-table td { padding: 10px 10px; }
+.peg-quota-table th:nth-child(1) { width: 200px; }
+.peg-quota-table th:nth-child(2) { width: 110px; }
 .peg-quota-table th:nth-child(3) { width: 130px; }
-.peg-quota-table th:nth-child(4) { width: 90px; }
-.peg-quota-table th:nth-child(5) { width: 100px; }
-.peg-quota-table th:nth-child(6) { width: 80px; }
-.peg-quota-table th:nth-child(7) { width: 85px; }
-.peg-quota-table th:nth-child(8) { width: 85px; }
-.peg-quota-table th:nth-child(9) { width: 140px; }
-.peg-quota-table th:nth-child(10) { width: 110px; }
+.peg-quota-table th:nth-child(4) { width: 80px; }
+.peg-quota-table th:nth-child(5) { width: 80px; }
+.peg-quota-table th:nth-child(6) { width: 72px; }
+.peg-quota-table th:nth-child(7) { width: 78px; }
+.peg-quota-table th:nth-child(8) { width: 78px; }
+.peg-quota-table th:nth-child(9) { width: 130px; }
+.peg-quota-table th:nth-child(10) { width: 108px; }
 .peg-quota-table .peg-person { min-width: 0; }
 .peg-quota-table .peg-person small { white-space: nowrap; }
-.peg-quota-table td { padding: 10px 12px; }
+.peg-category-cell { max-width: 128px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peg-quota-panel .peg-year select { width: 140px; }
 
 @media (max-width: 1200px) {
   .peg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .peg-table { min-width: 1080px; }
+  .peg-table { min-width: 900px; }
   .peg-table-panel { overflow-x: auto; }
   .peg-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .peg-form-panel { position: static; }
@@ -1450,7 +1443,7 @@ onUnmounted(() => {
 @media (max-width: 700px) {
   .peg-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .peg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .peg-search { flex: 1 1 240px; width: auto; }
+  .peg-search { flex: 1 1 200px; width: auto; }
   .peg-select, .peg-select select { flex: 1 1 100%; width: 100%; }
   .peg-table { display: none; }
   .peg-cards { display: grid; gap: 12px; padding: 12px; }
@@ -1474,5 +1467,6 @@ onUnmounted(() => {
   .peg-composition { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .peg-person-identity { flex-basis: calc(100% - 60px); }
   .peg-detail-heading { flex-wrap: wrap; }
+  .peg-card-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
