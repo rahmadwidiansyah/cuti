@@ -833,6 +833,31 @@ onUnmounted(() => {
           </div>
         </section>
 
+        <template v-if="balance">
+          <div class="ad-detail-metrics">
+            <div class="ad-detail-metric">
+              <p class="ad-detail-metric-label">Alokasi + Carry-over</p>
+              <p class="ad-detail-metric-value">{{ num((balance.allocatedDays || 0) + (balance.carryOverDays || 0)) }}</p>
+              <small>hari</small>
+            </div>
+            <div class="ad-detail-metric">
+              <p class="ad-detail-metric-label">Penyesuaian Admin</p>
+              <p class="ad-detail-metric-value" :class="{ 'ad-positive': Number(balance.adjustmentDays) > 0, 'ad-negative': Number(balance.adjustmentDays) < 0 }">{{ signed(balance.adjustmentDays) }}</p>
+              <small>hari</small>
+            </div>
+            <div class="ad-detail-metric">
+              <p class="ad-detail-metric-label">Terpakai &amp; Reservasi</p>
+              <p class="ad-detail-metric-value" style="color:var(--warning-text)">{{ num((balance.usedDays || 0) + (balance.reservedDays || 0)) }}</p>
+              <small>hari</small>
+            </div>
+            <div class="ad-detail-metric">
+              <p class="ad-detail-metric-label">Tersedia Sekarang</p>
+              <p class="ad-detail-metric-value" style="color:var(--primary-dark)">{{ num(balance.availableDays ?? 0) }}</p>
+              <small>hari</small>
+            </div>
+          </div>
+        </template>
+
         <div class="ad-detail-grid" :class="{ 'ad-quota-focus': returnMode === 'quota' }">
           <div class="ad-detail-main">
             <section class="ad-panel ad-balance-panel">
@@ -1258,6 +1283,17 @@ onUnmounted(() => {
 .ad-person-identity p + p { margin-top: 2px; }
 .ad-person-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
+.ad-detail-metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+}
+.ad-detail-metric {
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--card);
+  display: grid; gap: 3px;
+}
+.ad-detail-metric-label { margin: 0; color: var(--muted); font-size: 10.5px; font-weight: 500; }
+.ad-detail-metric-value { margin: 0; color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ad-detail-metric small { display: block; color: var(--muted); font-size: 10px; }
+
 .ad-detail-grid {
   display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start;
 }
@@ -1407,6 +1443,7 @@ onUnmounted(() => {
   .ad-form-panel { position: static; }
 }
 @media (max-width: 700px) {
+  .ad-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ad-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ad-search { flex: 1 1 240px; width: auto; }
   .ad-select, .ad-select select { flex: 1 1 100%; width: 100%; }

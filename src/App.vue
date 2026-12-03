@@ -1541,6 +1541,11 @@ onMounted(() => {
           v-if="view === 'dashboard' && dashboard?.kind === 'employee'"
           :dashboard="dashboard"
           :leave-types="leaveTypes"
+          :employee-info="{
+            categoryLabel: categoryLabel(user?.employee?.employment_category),
+            nipNik: user?.employee?.nip || user?.employee?.nik || '',
+            positionName: user?.employee?.position_name || user?.employee?.positionName || '',
+          }"
           @apply="openPage('request-form')"
           @history="openPage('history')"
           @balance="openPage('balance')"

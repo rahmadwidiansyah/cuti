@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { ArrowRight, CalendarDays, CheckCircle2, Clock3, FileText, RotateCcw } from 'lucide-vue-next'
+import { ArrowRight, CalendarDays, CheckCircle2, Clock3, FileText, RotateCcw, AlertTriangle } from 'lucide-vue-next'
 import StatusPill from './StatusPill.vue'
 import { statusLabel } from '../status.js'
 import { formatDateRange } from '../dates.js'
@@ -8,6 +8,8 @@ import { formatDateRange } from '../dates.js'
 const props = defineProps({
   dashboard: { type: Object, default: null },
   leaveTypes: { type: Array, default: () => [] },
+  // Info tambahan untuk panel Alur Persetujuan (diambil dari user di App.vue).
+  employeeInfo: { type: Object, default: null },
 })
 const emit = defineEmits(['apply', 'history', 'balance', 'detail'])
 
@@ -23,6 +25,16 @@ const allocated = computed(() => Number(balance.value?.allocated_days || 0))
 const total = computed(() => Math.max(1, used.value + reserved.value + available.value))
 const warning = computed(() => available.value < 3 && requests.value.some(item => ['SUBMITTED', 'ADMIN_REVIEW', 'PERTIMBANGAN_REVIEW'].includes(item.status)))
 
+const ROUTE_DESC = {
+  PNS_TU: 'Admin → Analis SDM → Kasubag TU → Kepala Stasiun',
+  PNS: 'Admin → Analis SDM → Kepala Stasiun',
+  PPPK_PPNPN_TU: 'Admin → Analis SDM → Kasubag TU',
+  PPPK_PPNPN: 'Admin → Analis SDM → Kepala Stasiun',
+  KONTRAK: 'Admin → Analis SDM → PPK',
+}
+const employeeCategory = computed(() => props.employeeInfo?.categoryCode)
+const approvalRoute = computed(() => ROUTE_DESC[employeeCategory.value] || null)
+
 function formatDate(value) {
   if (!value) return '-'
   const date = new Date(`${String(value).slice(0, 10)}T12:00:00Z`)
@@ -33,6 +45,24 @@ function formatDate(value) {
 
 <template>
   <section class="dash">
+    <!-- Banner pengajuan dikembalikan -->
+    <div v-if="returnedCount > 0"
+         role="region" aria-label="Pemberitahuan perbaikan pengajuan"
+         class="ds-returned-banner">
+      <span class="ds-returned-banner-icon" aria-hidden="true"><AlertTriangle :size="18" /></span>
+      <div class="ds-returned-banner-body">
+        <strong>{{ returnedCount }} pengajuan dikembalikan untuk perbaikan</strong>
+        <small v-if="requests.find(r => r.status === 'RETURNED_FOR_REVISION')">
+          {{ requests.find(r => r.status === 'RETURNED_FOR_REVISION').request_number }}
+          ({{ requests.find(r => r.status === 'RETURNED_FOR_REVISION').leave_type_name }})
+          membutuhkan pembaruan data atau lampiran.
+        </small>
+      </div>
+      <button class="button button-small button-warning ds-link-btn" type="button" @click="emit('history')">
+        <ArrowRight :size="12" aria-hidden="true" /> Perbaiki Pengajuan
+      </button>
+    </div>
+
     <div class="dash-grid">
       <div class="dash-main">
         <section class="ds-panel ds-balance">
@@ -136,6 +166,16 @@ function formatDate(value) {
           </button>
         </section>
 
+        <section v-if="approvalRoute" class="ds-panel">
+          <h2>Alur Persetujuan Anda</h2>
+          <p class="ds-muted">Kategori kepegawaian: {{ employeeInfo?.categoryLabel || '—' }}</p>
+          <p class="ds-route">{{ approvalRoute }}</p>
+          <div class="ds-identity">
+            <p>Identitas: <span class="ds-mono">{{ employeeInfo?.nipNik || '—' }}</span></p>
+            <p>Jabatan: <span>{{ employeeInfo?.positionName || '—' }}</span></p>
+          </div>
+        </section>
+
         <section class="ds-panel">
           <h2>Kebijakan periode</h2>
           <ul class="ds-policy">
@@ -216,6 +256,16 @@ function formatDate(value) {
 .ds-returned > div { flex:1; min-width:0; }
 .ds-returned strong { display:block; color:var(--ink); font-size:11px; }
 .ds-returned small { display:block; margin-top:2px; color:var(--muted); font-size:10px; }
+.ds-returned-banner { display:flex; align-items:center; gap:12px; padding:14px 16px; border:1px solid var(--warning-border); border-radius:var(--radius-panel); background:var(--warning-bg); }
+.ds-returned-banner-icon { width:32px; height:32px; flex:0 0 auto; border-radius:50%; background:var(--warning-border); color:var(--warning-text); display:inline-flex; align-items:center; justify-content:center; }
+.ds-returned-banner-body { flex:1; min-width:0; }
+.ds-returned-banner-body strong { display:block; color:var(--warning-text); font-size:12px; font-weight:650; }
+.ds-returned-banner-body small { display:block; margin-top:2px; color:var(--warning-text); opacity:.85; font-size:11px; line-height:1.45; }
+.ds-link-btn { flex:0 0 auto; }
+.ds-route { margin:8px 0 6px; padding:10px 12px; background:var(--canvas); border:1px solid var(--border); border-radius:var(--radius-control); font-size:12.5px; font-weight:600; color:var(--ink); line-height:1.5; }
+.ds-identity { display:grid; gap:4px; color:var(--text); font-size:11px; }
+.ds-identity p { margin:0; }
+.ds-mono { font-family:var(--font-mono,'JetBrains Mono',ui-monospace,SFMono-Regular,monospace); font-variant-numeric:tabular-nums; color:var(--ink); }
 .ds-policy { list-style:none; margin:12px 0; padding:0; display:grid; gap:10px; }
 .ds-policy li { display:flex; align-items:center; gap:8px; color:var(--text); font-size:11px; }
 .ds-policy svg { color:var(--muted); flex:0 0 auto; }
