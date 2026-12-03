@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import pg from 'pg'
 
 const connectionString = process.env.DATABASE_URL
-  || (process.env.DB_HOST
-    ? `postgresql://${process.env.DB_USER || 'root'}:${process.env.DB_PASSWORD || 'secretpassword'}@${process.env.DB_HOST}:${process.env.DB_PORT || 5432}/${process.env.DB_NAME || 'cuti_test'}`
-    : 'postgresql://root:secretpassword@localhost:5432/cuti_test')
+  || (process.env.DB_HOST && process.env.DB_USERNAME && process.env.DB_PASSWORD
+    ? `postgresql://${encodeURIComponent(process.env.DB_USERNAME)}:${encodeURIComponent(process.env.DB_PASSWORD)}@${process.env.DB_HOST}:${process.env.DB_PORT || 5432}/${process.env.DB_DATABASE || 'cuti_test'}`
+    : null)
 
 async function connect() {
+  if (!connectionString) return null
   const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 1500 })
   try {
     await pool.query('SELECT 1')

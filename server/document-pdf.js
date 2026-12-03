@@ -152,7 +152,7 @@ const FORMS = {
     catatanRight: CATATAN_RIGHT_SHORT,
     pertimbangan: {
       kind: 'two',
-      title: 'PERTIMBANGAN (DISETUJUI/PERUBAHAN/DITANGGUHKAN/TIDAK DISETUJUI',
+      title: 'PERTIMBANGAN (DISETUJUI/PERUBAHAN/DITANGGUHKAN/TIDAK DISETUJUI)',
       leftLabel: 'PENGELOLA SDM',
       rightLabel: 'KOORDINATOR/KETUA TIM PP UMUM',
       rightSigner: 'PP_UMUM',
@@ -188,7 +188,7 @@ function formatNomor(letterNumber, startDate) {
   const iso = isoDate(startDate)
   const year = iso ? iso.slice(0, 4) : String(new Date().getFullYear())
   const month = iso ? Number(iso.slice(5, 7)) : new Date().getMonth() + 1
-  const sequence = (raw.match(/^(\d+)/) || [, ''])[1]
+  const sequence = raw.match(/^(\d+)/)?.[1] || ''
   return `${sequence}/KP.09.02/II.3/${ROMAN[month - 1]}/${year}`
 }
 
@@ -517,7 +517,7 @@ function decisionCheck(decision) {
   return ''
 }
 
-function pertimbangan(doc, y, { form, approvals, signatureImages, notes, decision }) {
+function pertimbangan(doc, y, { form, approvals, signatureImages, decision }) {
   const config = form.pertimbangan
   y = drawSectionTitle(doc, y, `VII. ${config.title}`, 12.45, PAD)
 
@@ -785,7 +785,7 @@ export async function generateLeavePdf({
   y = alamat.y
   y += SECTION_GAP
   y = pertimbangan(doc, y, {
-    form, approvals, signatureImages, notes: request.reason, decision: request.decision,
+    form, approvals, signatureImages, decision: request.decision,
   })
   y += SECTION_GAP
   y = keputusan(doc, y, { form, request, approvals, signatureImages })

@@ -1,15 +1,20 @@
 import { notifyRequestLifecycle } from './notifications.js'
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, details = null) {
     super(message)
     this.status = status
+    this.details = details
   }
 }
 
 /**
  * Domain logic and helpers for leave cancellation and balance restoration.
  */
+
+function todayWib() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+}
 
 /**
  * Calculates how many counted working days of the leave request have elapsed
@@ -403,7 +408,7 @@ export async function cancelLeaveRequest(client, user, requestId, payload = {}, 
   // Audit T3: effectiveDate wajib tanggal kalender valid dan tidak boleh di masa
   // depan. Nilai sampah dulu lolos sampai INSERT (500), tanggal masa depan
   // mengacaukan perhitungan hari terpakai pada pembatalan.
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const todayStr = todayWib()
   let effectiveDate = payload.effectiveDate
     ? String(payload.effectiveDate).slice(0, 10)
     : todayStr

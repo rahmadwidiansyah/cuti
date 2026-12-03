@@ -48,6 +48,8 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
     logging:
       driver: json-file
       options:

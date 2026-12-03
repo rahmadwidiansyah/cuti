@@ -4,9 +4,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import multer from 'multer'
-import { fileTypeFromBuffer } from 'file-type'
 import pg from 'pg'
 import {
+  HttpError,
   withdrawLeaveRequest,
   cancelLeaveRequest,
   canEmployeeWithdraw,
@@ -81,15 +81,32 @@ if (!databaseConfig.connectionString &&
 }
 
 const pool = new Pool(databaseConfig)
-app.use(express.json({ limit: '1mb' }))
-
-class HttpError extends Error {
-  constructor(status, message, details = null) {
-    super(message)
-    this.status = status
-    this.details = details
+app.disable('x-powered-by')
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  next()
+})
+app.use((req, _res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next()
+  const requestHost = req.get('x-forwarded-host') || req.get('host')
+  if (!requestHost) return next()
+  const originHeader = req.get('origin')
+  const refererHeader = req.get('referer')
+  const candidate = originHeader || refererHeader
+  if (!candidate) return next()
+  try {
+    const candidateHost = new URL(candidate).host
+    if (candidateHost !== requestHost) {
+      return next(new HttpError(403, 'Permintaan lintas-origin tidak diizinkan.'))
+    }
+  } catch {
+    return next(new HttpError(403, 'Header asal permintaan tidak valid.'))
   }
-}
+  return next()
+})
+app.use(express.json({ limit: '1mb' }))
 
 function hash(value) {
   return crypto.createHash('sha256').update(value).digest('hex')
@@ -114,7 +131,8 @@ function setSessionCookie(res, token) {
 }
 
 function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`)
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  res.setHeader('Set-Cookie', `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`)
 }
 
 async function transaction(callback) {
@@ -345,11 +363,6 @@ async function parseEmployeeInput(client, body) {
     phone,
     address,
   }
-}
-
-function maskIdentity(value = '') {
-  if (value.length < 5) return '••••'
-  return `${value.slice(0, 3)}${'•'.repeat(Math.max(4, value.length - 5))}${value.slice(-2)}`
 }
 
 function publicUser(user) {
@@ -688,22 +701,26 @@ async function requestPattern(client) {
   return result.rows[0]?.pattern || 'CUTI-{YYYY}-{SEQ}'
 }
 
-async function visibleEmployeeWhere(user, requestAlias = 'r') {
-  if (hasRole(user, 'ADMIN') || hasRole(user, 'HR_ANALYST')) return 'TRUE'
-  if (hasRole(user, 'KEPSTA')) return `${requestAlias}.employee_category <> 'KONTRAK'`
-  if (hasRole(user, 'PPK')) return `${requestAlias}.employee_category = 'KONTRAK'`
+async function visibleEmployeeWhere(user, requestAlias = 'r', paramStart = 1) {
+  if (hasRole(user, 'ADMIN') || hasRole(user, 'HR_ANALYST')) return { sql: 'TRUE', values: [] }
+  if (hasRole(user, 'KEPSTA')) return { sql: `${requestAlias}.employee_category <> 'KONTRAK'`, values: [] }
+  if (hasRole(user, 'PPK')) return { sql: `${requestAlias}.employee_category = 'KONTRAK'`, values: [] }
   if (hasRole(user, 'KASUBAG')) {
-    const id = unitScope(user)
-    if (!id) throw new HttpError(403, 'Lingkup unit Kasubag belum diatur.')
-    return `${requestAlias}.employee_unit_id IN (
-      WITH RECURSIVE unit_tree AS (
-        SELECT id FROM cuti.organizational_units WHERE id = ${Number(id)}
-        UNION ALL
-        SELECT child.id FROM cuti.organizational_units child
-        JOIN unit_tree parent ON child.parent_id = parent.id
-      )
-      SELECT id FROM unit_tree
-    )`
+    const rawId = unitScope(user)
+    if (!rawId) throw new HttpError(403, 'Lingkup unit Kasubag belum diatur.')
+    const id = positiveId(rawId, 'Lingkup unit Kasubag')
+    return {
+      sql: `${requestAlias}.employee_unit_id IN (
+        WITH RECURSIVE unit_tree AS (
+          SELECT id FROM cuti.organizational_units WHERE id = $${paramStart}
+          UNION ALL
+          SELECT child.id FROM cuti.organizational_units child
+          JOIN unit_tree parent ON child.parent_id = parent.id
+        )
+        SELECT id FROM unit_tree
+      )`,
+      values: [id],
+    }
   }
   throw new HttpError(403, 'Akses pengajuan tidak diizinkan.')
 }
@@ -712,10 +729,10 @@ async function canReadRequest(user, request) {
   if (user.employee && String(user.employee.id) === String(request.employee_id)) return true
   if (!(hasRole(user, 'ADMIN') || hasRole(user, 'HR_ANALYST') || hasRole(user, 'KASUBAG') ||
         hasRole(user, 'KEPSTA') || hasRole(user, 'PPK'))) return false
-  const scope = await visibleEmployeeWhere(user, 'r')
+  const scope = await visibleEmployeeWhere(user, 'r', 2)
   const result = await pool.query(
-    `SELECT ${scope} AS allowed FROM cuti.leave_requests r WHERE r.id = $1`,
-    [request.id],
+    `SELECT ${scope.sql} AS allowed FROM cuti.leave_requests r WHERE r.id = $1`,
+    [request.id, ...scope.values],
   )
   return result.rows[0]?.allowed === true
 }
@@ -946,7 +963,9 @@ app.get('/api/leave-types', requireAuth, asyncRoute(async (req, res) => {
 app.get('/api/balance-details', requireAuth, asyncRoute(async (req, res) => {
   requireEmployee(req.user)
   const employeeId = req.user.employee.id
-  const year = Number(req.query.year) || new Date().getFullYear()
+  const year = req.query.year === undefined || req.query.year === ''
+    ? new Date().getFullYear()
+    : balancePeriodYear(req.query.year)
   const summaryResult = await pool.query(
     `SELECT allocated_days, adjustment_days, carry_over_days, used_days,
             reserved_days, available_days, period_year
@@ -1156,10 +1175,10 @@ app.get('/api/requests', requireAuth, asyncRoute(async (req, res) => {
   let scopeValues = []
 
   if (isApprovalRole && req.query.employee_id) {
-    employeeId = Number(req.query.employee_id)
-    const scope = await visibleEmployeeWhere(req.user, 'r')
-    scopeSql = scope
-    scopeValues = []
+    employeeId = positiveId(req.query.employee_id, 'Pegawai')
+    const scope = await visibleEmployeeWhere(req.user, 'r', 1)
+    scopeSql = scope.sql
+    scopeValues = scope.values
   } else {
     requireEmployee(req.user)
     employeeId = req.user.employee.id
@@ -1225,6 +1244,7 @@ app.get('/api/requests', requireAuth, asyncRoute(async (req, res) => {
 
 app.put('/api/requests/:id/draft', requireAuth, guardUpload, upload.array('attachments', 5), asyncRoute(async (req, res) => {
   requireEmployee(req.user)
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const reason = String(req.body?.reason || '').trim()
   const address = String(req.body?.address || '').trim()
   const phone = String(req.body?.phone || '').trim()
@@ -1249,7 +1269,7 @@ app.put('/api/requests/:id/draft', requireAuth, guardUpload, upload.array('attac
     result = await transaction(async (client) => {
     const currentResult = await client.query(
       `SELECT * FROM cuti.leave_requests WHERE id = $1 FOR UPDATE`,
-      [req.params.id],
+      [requestId],
     )
     const current = currentResult.rows[0]
     if (!current) throw new HttpError(404, 'Pengajuan tidak ditemukan.')
@@ -1397,13 +1417,14 @@ app.put('/api/requests/:id/draft', requireAuth, guardUpload, upload.array('attac
 
 app.post('/api/requests/:id/submit', requireAuth, asyncRoute(async (req, res) => {
   requireEmployee(req.user)
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const result = await transaction(async (client) => {
     const requestResult = await client.query(
       `SELECT r.*, r.start_date::text AS start_date_text, lt.code AS leave_type_code
        FROM cuti.leave_requests r
        JOIN cuti.leave_types lt ON lt.id = r.leave_type_id
        WHERE r.id = $1 FOR UPDATE`,
-      [req.params.id],
+      [requestId],
     )
     const request = requestResult.rows[0]
     if (!request) throw new HttpError(404, 'Pengajuan tidak ditemukan.')
@@ -1450,15 +1471,16 @@ app.get('/api/requests/export.csv', requireAuth, asyncRoute(async (req, res) => 
   )
   const columns = ['Nomor Pengajuan', 'Jenis Cuti', 'Tanggal Mulai', 'Tanggal Selesai', 'Hari Kerja', 'Status', 'Dikirim']
   const csvCell = (value) => {
-    const text = value === null || value === undefined ? '' : String(value)
-    return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+    const text = safeSpreadsheetText(value)
+    return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
   }
   const lines = [columns.join(','), ...result.rows.map((row) => [
     row.request_number, row.leave_type_name, row.start_date, row.end_date,
     row.requested_working_days, row.status, row.submitted_at,
   ].map(csvCell).join(','))]
+  const downloadName = sanitizeFilename(`Riwayat-Cuti-${req.user.username}-${new Date().toISOString().slice(0, 10)}.csv`)
   res.setHeader('Content-Type', 'text/csv; charset=utf-8')
-  res.setHeader('Content-Disposition', `attachment; filename="Riwayat-Cuti-${req.user.username}-${new Date().toISOString().slice(0, 10)}.csv"`)
+  res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`)
   res.send(`\ufeff${lines.join('\r\n')}`)
 }))
 
@@ -1583,7 +1605,6 @@ app.get('/api/approvals', requireAuth, asyncRoute(async (req, res) => {
     }
   })
   const pendingItems = items.filter(item => item.status === 'pending')
-  const now = new Date()
   const isToday = (value) => {
     if (!value) return false
     const date = new Date(value)
@@ -3243,6 +3264,7 @@ app.put('/api/admin/accounts/:id', requireAuth, asyncRoute(async (req, res) => {
 }))
 
 app.get('/api/requests/:id', requireAuth, asyncRoute(async (req, res) => {
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const requestResult = await pool.query(
     `SELECT r.*, lt.name AS leave_type_name, lt.code AS leave_type_code, e.user_id AS employee_user_id,
             a.unit_name AS current_unit_name
@@ -3251,7 +3273,7 @@ app.get('/api/requests/:id', requireAuth, asyncRoute(async (req, res) => {
      JOIN cuti.employees e ON e.id = r.employee_id
      LEFT JOIN cuti.v_employee_current_assignment a ON a.employee_id = e.id
      WHERE r.id = $1`,
-    [req.params.id],
+    [requestId],
   )
   const request = requestResult.rows[0]
   if (!request || !(await canReadRequest(req.user, request))) {
@@ -3328,8 +3350,6 @@ app.get('/api/requests/:id', requireAuth, asyncRoute(async (req, res) => {
   const isApprovalRole = hasRole(req.user, 'ADMIN') || hasRole(req.user, 'HR_ANALYST') || hasRole(req.user, 'KASUBAG') || hasRole(req.user, 'KEPSTA') || hasRole(req.user, 'PPK')
   const isOwner = String(request.employee_id) === String(req.user.employee?.id || '')
   const revealContact = isApprovalRole || isOwner
-  // NIK/NIP tidak disensor di manapun per kebijakan
-  const revealIdentity = true
   const balanceResult = await pool.query(
     `SELECT available_days FROM cuti.v_leave_balance_summary
      WHERE employee_id = $1 AND deducts_annual_balance
@@ -3404,13 +3424,14 @@ app.get('/api/requests/:id', requireAuth, asyncRoute(async (req, res) => {
 }))
 
 app.get('/api/attachments/:id', requireAuth, asyncRoute(async (req, res) => {
+  const attachmentId = positiveId(req.params.id, 'Lampiran')
   const result = await pool.query(
     `SELECT a.storage_key, a.original_filename, a.detected_mime, r.id,
             r.employee_id, r.employee_category, r.employee_unit_id
      FROM cuti.leave_attachments a
      JOIN cuti.leave_requests r ON r.id = a.leave_request_id
      WHERE a.id = $1 AND a.deleted_at IS NULL`,
-    [req.params.id],
+    [attachmentId],
   )
   const attachment = result.rows[0]
   if (!attachment || !(await canReadRequest(req.user, attachment))) {
@@ -3421,6 +3442,9 @@ app.get('/api/attachments/:id', requireAuth, asyncRoute(async (req, res) => {
   const safeName = sanitizeFilename(attachment.original_filename).replaceAll('"', '')
   res.type(attachment.detected_mime)
   res.setHeader('X-Content-Type-Options', 'nosniff')
+  if (inline) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+  }
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${safeName}"`)
   res.sendFile(safeStoragePath(attachment.storage_key))
 }))
@@ -3506,8 +3530,9 @@ app.post('/api/signature', requireAuth, guardUpload, express.raw({ type: ['image
 }))
 
 app.post('/api/requests/:id/withdraw', requireAuth, asyncRoute(async (req, res) => {
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const result = await transaction(async (client) => {
-    return await withdrawLeaveRequest(client, req.user, req.params.id, req.body?.reason, {
+    return await withdrawLeaveRequest(client, req.user, requestId, req.body?.reason, {
       ip: req.ip,
       userAgent: req.get('user-agent'),
     })
@@ -3516,8 +3541,9 @@ app.post('/api/requests/:id/withdraw', requireAuth, asyncRoute(async (req, res) 
 }))
 
 app.post('/api/requests/:id/cancel', requireAuth, asyncRoute(async (req, res) => {
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const result = await transaction(async (client) => {
-    return await cancelLeaveRequest(client, req.user, req.params.id, req.body || {}, {
+    return await cancelLeaveRequest(client, req.user, requestId, req.body || {}, {
       ip: req.ip,
       userAgent: req.get('user-agent'),
     })
@@ -3526,6 +3552,7 @@ app.post('/api/requests/:id/cancel', requireAuth, asyncRoute(async (req, res) =>
 }))
 
 app.post('/api/requests/:id/action', requireAuth, asyncRoute(async (req, res) => {
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const action = String(req.body?.action || '')
   const decision = req.body?.decision ? String(req.body.decision) : null
   const notes = String(req.body?.notes || '').trim()
@@ -3538,7 +3565,7 @@ app.post('/api/requests/:id/action', requireAuth, asyncRoute(async (req, res) =>
   const result = await transaction(async (client) => {
     const requestResult = await client.query(
       `SELECT * FROM cuti.leave_requests WHERE id = $1 FOR UPDATE`,
-      [req.params.id],
+      [requestId],
     )
     const request = requestResult.rows[0]
     if (!request || !(await canReadRequest(req.user, request))) {
@@ -3655,6 +3682,9 @@ app.post('/api/requests/:id/action', requireAuth, asyncRoute(async (req, res) =>
            FOR UPDATE`,
           [request.employee_id, request.leave_type_id, request.balance_period_year],
         )
+        if (!balance.rowCount) {
+          throw new HttpError(409, 'Saldo cuti tahunan pegawai tidak ditemukan untuk tahun berjalan.')
+        }
         await client.query(
           `INSERT INTO cuti.leave_balance_transactions (
              balance_id, leave_request_id, transaction_type, reserved_delta,
@@ -3712,6 +3742,9 @@ app.post('/api/requests/:id/action', requireAuth, asyncRoute(async (req, res) =>
              FOR UPDATE`,
             [request.employee_id, request.leave_type_id, request.balance_period_year],
           )
+          if (!balance.rowCount) {
+            throw new HttpError(409, 'Saldo cuti tahunan pegawai tidak ditemukan untuk tahun berjalan.')
+          }
           const approved = decision === 'APPROVED'
           await client.query(
             `INSERT INTO cuti.leave_balance_transactions (
@@ -3899,12 +3932,25 @@ app.put('/api/admin/calendar/categories/:id', requireAuth, asyncRoute(async (req
   requireCalendarAdmin(req.user)
   const id = positiveId(req.params.id, 'Kategori')
   const current = await pool.query(
-    `SELECT id, is_system FROM cuti.calendar_date_categories WHERE id = $1`,
+    `SELECT c.id, c.code, c.behavior, c.is_system,
+            (SELECT COUNT(*)::int FROM cuti.work_calendar_dates d WHERE d.date_type = c.code) AS usage_count
+     FROM cuti.calendar_date_categories c
+     WHERE c.id = $1`,
     [id],
   )
   if (!current.rowCount) throw new HttpError(404, 'Kategori tidak ditemukan.')
-  if (current.rows[0].is_system) throw new HttpError(403, 'Kategori bawaan tidak dapat diubah.')
+  const currentRow = current.rows[0]
+  if (currentRow.is_system) throw new HttpError(403, 'Kategori bawaan tidak dapat diubah.')
   const input = validateCategoryInput(req.body)
+  if (
+    Number(currentRow.usage_count || 0) > 0 &&
+    (input.code !== currentRow.code || input.behavior !== currentRow.behavior)
+  ) {
+    throw new HttpError(
+      409,
+      'Kode dan perilaku kategori yang sudah dipakai pada tanggal kalender tidak dapat diubah.',
+    )
+  }
   try {
     const result = await pool.query(
       `UPDATE cuti.calendar_date_categories
@@ -4191,59 +4237,6 @@ app.put('/api/admin/calendar/:id', requireAuth, asyncRoute(async (req, res) => {
   res.json({ ok: true })
 }))
 
-app.use((error, _req, res, _next) => {
-  if (error instanceof multer.MulterError) {
-    const message = error.code === 'LIMIT_FILE_SIZE'
-      ? 'Ukuran lampiran maksimal 10 MB per file.'
-      : 'Lampiran melebihi batas jumlah file.'
-    res.status(400).json({ error: message })
-    return
-  }
-  if (error instanceof UploadValidationError) {
-    res.status(error.status).json({ error: error.message })
-    return
-  }
-  if (error?.type === 'entity.too.large') {
-    res.status(413).json({ error: 'Ukuran permintaan terlalu besar.' })
-    return
-  }
-  // Error dengan properti status HTTP valid dipetakan apa pun kelasnya —
-  // cancellation.js memiliki kelas HttpError sendiri sehingga `instanceof`
-  // di sini tidak menangkapnya (semua error pembatalan dulu jatuh ke 500).
-  if (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599) {
-    res.status(error.status).json({ error: error.message, ...(error.details ? { details: error.details } : {}) })
-    return
-  }
-  if (error instanceof HttpError) {
-    res.status(error.status).json({ error: error.message, ...(error.details ? { details: error.details } : {}) })
-    return
-  }
-  if (error?.code === '23505') {
-    const messages = {
-      uq_users_username_lower: 'Username sudah digunakan.',
-      uq_users_email_lower: 'Email akun sudah digunakan.',
-      uq_employees_nip: 'NIP sudah terdaftar.',
-      uq_employees_nik: 'NIK sudah terdaftar.',
-      uq_employees_user: 'Pegawai sudah terhubung ke akun lain.',
-      uq_work_calendar_dates_active: 'Tanggal dengan jenis dan cakupan yang sama sudah aktif.',
-    }
-    res.status(409).json({
-      error: messages[error.constraint] || 'Data akun atau pegawai sudah terdaftar.',
-    })
-    return
-  }
-  if (error?.code === '23P01') {
-    res.status(409).json({ error: 'Data bertabrakan dengan pengajuan atau transaksi lain.' })
-    return
-  }
-  if (error?.code === '23514' || error?.code === '23503') {
-    res.status(400).json({ error: 'Data tidak memenuhi aturan pengajuan cuti.' })
-    return
-  }
-  console.error('API error:', error)
-  res.status(500).json({ error: 'Terjadi kesalahan saat memproses permintaan.' })
-})
-
 app.get('/api/admin/audit', requireAuth, asyncRoute(async (req, res) => {
   requireAdmin(req.user)
   const values = []
@@ -4350,7 +4343,7 @@ app.get('/api/admin/audit/export.csv', requireAuth, asyncRoute(async (req, res) 
      LIMIT 10000`,
     values,
   )
-  const cell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`
+  const cell = (value) => `"${safeSpreadsheetText(value).replaceAll('"', '""')}"`
   const lines = [['Waktu', 'Pelaku', 'Role', 'Tindakan', 'Entitas', 'Alasan', 'Sebelum', 'Sesudah'].map(cell).join(',')]
   for (const row of result.rows) {
     const entity = [row.entity_type, row.entity_key || row.entity_label].filter(Boolean).join(': ')
@@ -4602,8 +4595,9 @@ app.delete('/api/profile/avatar', requireAuth, asyncRoute(async (req, res) => {
 }))
 
 app.get('/api/requests/:id/preview-document', requireAuth, guardHeavyExport, asyncRoute(async (req, res) => {
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const result = await transaction(async (client) => {
-    const document = await loadDocumentData(client, req.params.id)
+    const document = await loadDocumentData(client, requestId)
     if (!(await canReadRequest(req.user, document.request))) {
       throw new HttpError(404, 'Pengajuan tidak ditemukan dalam lingkup akses Anda.')
     }
@@ -4621,16 +4615,18 @@ app.get('/api/requests/:id/preview-document', requireAuth, guardHeavyExport, asy
     })
     return { pdf, request: document.request }
   })
+  const previewName = sanitizeFilename(`Pratinjau-${result.request.request_number}.pdf`)
   res.setHeader('Content-Type', 'application/pdf')
-  res.setHeader('Content-Disposition', `inline; filename="Pratinjau-${result.request.request_number}.pdf"`)
+  res.setHeader('Content-Disposition', `inline; filename="${previewName}"`)
   // Pratinjau selalu dibuat ulang; jangan biarkan browser memakai PDF lama.
   res.setHeader('Cache-Control', 'no-store, max-age=0')
   res.send(result.pdf)
 }))
 
 app.get('/api/requests/:id/pdf', requireAuth, guardHeavyExport, asyncRoute(async (req, res) => {
+  const requestId = positiveId(req.params.id, 'ID pengajuan')
   const result = await transaction(async (client) => {
-    const document = await loadDocumentData(client, req.params.id)
+    const document = await loadDocumentData(client, requestId)
     if (!(await canReadRequest(req.user, document.request))) {
       throw new HttpError(404, 'Pengajuan tidak ditemukan dalam lingkup akses Anda.')
     }
@@ -4709,9 +4705,9 @@ app.get('/api/requests/:id/pdf', requireAuth, guardHeavyExport, asyncRoute(async
       attachmentLoader: attachmentFileLoader,
     })
     const storageKey = `documents/${token}.pdf`
-    const target = path.join(storageRoot, storageKey)
+    const target = safeStoragePath(storageKey)
     await mkdir(path.dirname(target), { recursive: true })
-    await writeFile(safeStoragePath(storageKey), pdf, { flag: 'wx' })
+    await writeFile(target, pdf, { flag: 'wx' })
     const pdfHash = hash(pdf)
     const inserted = await client.query(
       `INSERT INTO cuti.documents (
@@ -4745,15 +4741,20 @@ app.get('/api/requests/:id/pdf', requireAuth, guardHeavyExport, asyncRoute(async
     })
     return { pdf, request: { ...request, letter_number: letterNumber }, reused: false }
   })
+  const finalName = sanitizeFilename(`Formulir-Cuti-${result.request.request_number}.pdf`)
   res.setHeader('Content-Type', 'application/pdf')
-  res.setHeader('Content-Disposition', `attachment; filename="Formulir-Cuti-${result.request.request_number}.pdf"`)
+  res.setHeader('Content-Disposition', `attachment; filename="${finalName}"`)
   res.send(result.pdf)
 }))
 
 app.get('/api/verify/:token', requireAuth, asyncRoute(async (req, res) => {
+  const token = String(req.params.token || '').trim()
+  if (!/^[0-9a-f]{16,128}$/i.test(token)) {
+    throw new HttpError(400, 'Token verifikasi tidak valid.')
+  }
   const result = await pool.query(
     `SELECT * FROM cuti.v_document_verification WHERE verification_token = $1`,
-    [req.params.token],
+    [token],
   )
   const document = result.rows[0]
   if (!document) throw new HttpError(404, 'Dokumen verifikasi tidak ditemukan.')
@@ -4800,12 +4801,6 @@ app.get('/api/admin/reports/leaves', requireAuth, asyncRoute(async (req, res) =>
   const routeId = optionalId(req.query.routeId, 'Rute laporan')
   const leaveTypeId = optionalId(req.query.leaveTypeId, 'Jenis cuti laporan')
 
-  // Categories pulled from employee table distinct set within filter range
-  const categoriesResult = await pool.query(
-    `SELECT DISTINCT e.employment_category
-     FROM cuti.employees e
-     WHERE e.deleted_at IS NULL`,
-  )
   const unitsResult = await pool.query(
     `SELECT id, name FROM cuti.organizational_units WHERE deleted_at IS NULL ORDER BY name`,
   )
@@ -5035,7 +5030,7 @@ app.get('/api/admin/reports/leaves.xls', requireAuth, guardHeavyExport, asyncRou
 function buildCompositionSheet(rows) {
   const h = ['Jenis Cuti', 'Potong Saldo Tahunan', 'Jumlah', 'Persentase']
   const mapped = rows.map((r) => [r.leave_type_name, r.deducts_annual_balance ? 'Ya' : 'Tidak', Number(r.cnt) || 0, `${Number(r.pct) || 0}%`])
-  return worksheet('Komposisi', 'Komposisi', h, mapped, { 0: 260, 1: 160, 2: 100, 3: 100 })
+  return worksheet('Komposisi', h, mapped, { 0: 260, 1: 160, 2: 100, 3: 100 }, ['String', 'String', 'Number', 'String'])
 }
 
 const REPORT_SORT_FIELDS = {
@@ -5096,32 +5091,43 @@ function buildReportBaseQuery(params) {
   return { summarySql, pivotSql, compSql, cancelSql, values }
 }
 
+function safeSpreadsheetText(value) {
+  const text = value === null || value === undefined ? '' : String(value)
+  return /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text
+}
+
 function escapeXml(str) {
   if (str === null || str === undefined) return ''
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
 }
 
 function cellValue(v, type = 'String') {
-  const display = v === null || v === undefined ? '' : (type === 'Number' ? Number(v) : escapeXml(v))
-  return `<Cell><Data ss:Type="${type}">${display}</Data></Cell>`
-}
-
-function headerRow(cells) {
-  return '<Row>' + cells.map((c) => `<Cell><Data ss:Type="String">${escapeXml(c)}</Data></Cell>`).join('') + '</Row>'
+  if (v === null || v === undefined) return '<Cell><Data ss:Type="String"></Data></Cell>'
+  if (type === 'Number') {
+    const num = Number(v)
+    if (Number.isFinite(num)) return `<Cell><Data ss:Type="Number">${num}</Data></Cell>`
+    return `<Cell><Data ss:Type="String">${escapeXml(safeSpreadsheetText(v))}</Data></Cell>`
+  }
+  return `<Cell><Data ss:Type="String">${escapeXml(safeSpreadsheetText(v))}</Data></Cell>`
 }
 
 function dataRow(values, types = []) {
   return '<Row>' + values.map((v, i) => cellValue(v, types[i] || 'String')).join('') + '</Row>'
 }
 
-function worksheet(name, title, headers, rows, widthOverrides = {}) {
-  const colWidths = Object.entries(widthOverrides).map(([i, w]) => `<Column ss:Width="${w}"/>`).join('')
+function worksheet(name, headers, rows, widthOverrides = {}, types = []) {
+  const colWidths = Object.entries(widthOverrides).map(([, w]) => `<Column ss:Width="${w}"/>`).join('')
   return `
     <Worksheet ss:Name="${escapeXml(name)}">
       <Table x:FullColumns="1" x:FullRows="1">
         ${colWidths}
         <Row>${headers.map((h) => `<Cell ss:StyleID="header"><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`).join('')}</Row>
-        ${rows.map((r) => dataRow(r)).join('\n')}
+        ${rows.map((r) => dataRow(r, types)).join('\n')}
       </Table>
       <x:ExcelDocumentContents>
         <x:SheetPosition X="${name === 'Ringkasan' ? 0 : name === 'Rekap Satuan Kerja' ? 1 : 2}"/>
@@ -5136,7 +5142,7 @@ function buildXlsWorkbook(sheetXmlParts) {
   xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
   xmlns:x="urn:schemas-microsoft-com:office:excel">
   <Styles>
-    <Style ss:id="header">
+    <Style ss:ID="header">
       <Font ss:Bold="1" ss:Color="#FFFFFF"/>
       <Interior ss:Color="#4472C4" ss:Pattern="Solid"/>
       <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
@@ -5159,7 +5165,7 @@ function buildSummarySheet(summary) {
     summary.total_approved_days ?? 0,
     summary.avg_duration ?? 0,
   ]]
-  return worksheet('Ringkasan', 'Ringkasan', h, r, { 0: 160, 1: 100, 2: 80, 3: 90, 4: 150, 5: 180 })
+  return worksheet('Ringkasan', h, r, { 0: 160, 1: 100, 2: 80, 3: 90, 4: 150, 5: 180 }, ['Number', 'Number', 'Number', 'Number', 'Number', 'Number'])
 }
 
 function buildRecapSheet(rows) {
@@ -5170,7 +5176,7 @@ function buildRecapSheet(rows) {
     const total = codes.reduce((s, c) => s + (tc[c] || 0), 0)
     return [r.unitName, tc.ANNUAL ?? 0, tc.LONG ?? 0, tc.SICK ?? 0, tc.MATERNITY ?? 0, tc.IMPORTANT_REASON ?? 0, tc.UNPAID ?? 0, total]
   })
-  return worksheet('Rekap Satuan Kerja', 'Rekap Satuan Kerja', h, mapped, { 0: 220, 1: 120, 2: 100, 3: 100, 4: 120, 5: 150, 6: 160, 7: 80 })
+  return worksheet('Rekap Satuan Kerja', h, mapped, { 0: 220, 1: 120, 2: 100, 3: 100, 4: 120, 5: 150, 6: 160, 7: 80 }, ['String', 'Number', 'Number', 'Number', 'Number', 'Number', 'Number', 'Number'])
 }
 
 function buildCancellationSheet(rows) {
@@ -5181,22 +5187,8 @@ function buildCancellationSheet(rows) {
     r.used_days ?? 0, r.restored_days ?? 0, r.cancellation_reason ?? '', r.cancelled_at ?? '',
     r.processed_by_name ?? '',
   ])
-  return worksheet('Pembatalan', 'Pembatalan', h, mapped, { 0: 140, 1: 140, 2: 90, 3: 160, 4: 110, 5: 110, 6: 110, 7: 70, 8: 70, 9: 80, 10: 260, 11: 140, 12: 140 })
+  return worksheet('Pembatalan', h, mapped, { 0: 140, 1: 140, 2: 90, 3: 160, 4: 110, 5: 110, 6: 110, 7: 70, 8: 70, 9: 80, 10: 260, 11: 140, 12: 140 }, ['String', 'String', 'String', 'String', 'String', 'String', 'String', 'Number', 'Number', 'Number', 'String', 'String', 'String'])
 }
-
-
-// Jalankan migration sebelum menerima request, lalu mulai server.
-;(async () => {
-  try {
-    await runMigrations(pool)
-    app.listen(port, host, () => {
-      console.log(`Cuti API berjalan di http://${host}:${port}`)
-    })
-  } catch (error) {
-    console.error('Gagal menjalankan migration:', error)
-    process.exit(1)
-  }
-})()
 
 // ============================================================
 // CALENDAR VERSION MANAGEMENT
@@ -5424,8 +5416,6 @@ function buildMonthGrid(datesRows, year, month, todayStr) {
   for (const row of datesRows) {
     specialDates.set(row.calendar_date, row)
   }
-  const startOfMonth = new Date(Date.UTC(year, month - 1, 1))
-  const endOfMonth = new Date(Date.UTC(year, month, 0))
   const { gridStart, gridEnd } = monthGridRange(year, month)
   const startOfGrid = new Date(`${gridStart}T00:00:00Z`)
   const endOfGrid = new Date(`${gridEnd}T00:00:00Z`)
@@ -5483,7 +5473,7 @@ app.get('/api/admin/calendar/grid', requireAuth, asyncRoute(async (req, res) => 
      JOIN cuti.calendar_date_categories c ON c.code = d.date_type
      WHERE d.calendar_version_id = $1 AND d.is_active
        AND d.calendar_date BETWEEN $2::date AND $3::date
-     ORDER BY d.calendar_date`,
+     ORDER BY d.calendar_date, (c.behavior = 'BLOCK'), (d.scope_type = 'UNIT')`,
     [versionId, gridStart, gridEnd]
   )
 
@@ -5544,7 +5534,7 @@ app.get('/api/calendar/grid', requireAuth, asyncRoute(async (req, res) => {
        WHERE d.calendar_version_id = $1 AND d.is_active
          AND d.calendar_date BETWEEN $2::date AND $3::date
          AND (d.scope_type = 'ALL' OR d.organizational_unit_id = $4)
-       ORDER BY d.calendar_date`,
+       ORDER BY d.calendar_date, (c.behavior = 'BLOCK'), (d.scope_type = 'UNIT')`,
       [version.id, gridStart, gridEnd, unitId],
     )
     grid = buildMonthGrid(datesResult.rows, year, month, new Date().toISOString().slice(0, 10))
@@ -5583,11 +5573,18 @@ app.post('/api/admin/calendar/import/preview', requireAuth, guardUpload, upload.
   requireCalendarAdmin(req.user)
   const versionId = positiveId(req.body?.versionId, 'Versi kalender')
   const file = req.file
-  if (!file) throw new HttpError(400, 'File CSV tidak ditemukan.')
+  if (!file || !file.buffer?.length) throw new HttpError(400, 'File CSV tidak ditemukan atau kosong.')
+  if (file.buffer.includes(0)) throw new HttpError(400, 'File CSV tidak boleh berupa berkas biner.')
+  const ext = path.extname(String(file.originalname || '')).toLowerCase()
+  const allowedCsvMimes = new Set(['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', 'application/octet-stream'])
+  if (ext !== '.csv' || (file.mimetype && !allowedCsvMimes.has(file.mimetype))) {
+    throw new HttpError(400, 'Unggah file dengan format .csv yang valid.')
+  }
 
   const text = file.buffer.toString('utf-8')
   const lines = text.trim().split(/\r?\n/)
   if (lines.length < 2) throw new HttpError(400, 'File CSV kosong atau tidak memiliki data.')
+  if (lines.length > 5001) throw new HttpError(400, 'File CSV melebihi batas maksimal 5.000 baris.')
 
   const headers = lines[0].split(',').map(h => h.trim().toLowerCase())
   const requiredHeaders = ['date', 'type', 'title']
@@ -5698,23 +5695,47 @@ app.post('/api/admin/calendar/import/commit', requireAuth, asyncRoute(async (req
   const versionId = positiveId(req.body?.versionId, 'Versi kalender')
   const rows = req.body?.rows
   if (!Array.isArray(rows) || rows.length === 0) throw new HttpError(400, 'Tidak ada data untuk diimpor.')
+  if (rows.length > 5000) throw new HttpError(400, 'Jumlah baris impor melebihi batas maksimal 5.000 baris.')
 
   const versionResult = await pool.query(
-    `SELECT id, status FROM cuti.work_calendar_versions WHERE id = $1 FOR SHARE`,
+    `SELECT id, status, effective_from::text, effective_to::text FROM cuti.work_calendar_versions WHERE id = $1 FOR SHARE`,
     [versionId]
   )
   if (!versionResult.rowCount) throw new HttpError(404, 'Versi kalender tidak ditemukan.')
-  if (versionResult.rows[0].status === 'ARCHIVED') throw new HttpError(409, 'Versi ARCHIVED tidak dapat diubah.')
+  const version = versionResult.rows[0]
+  if (version.status === 'ARCHIVED') throw new HttpError(409, 'Versi ARCHIVED tidak dapat diubah.')
 
-  const importCategories = await pool.query(`SELECT code FROM cuti.calendar_date_categories`)
+  const [importCategories, activeUnitsResult] = await Promise.all([
+    pool.query(`SELECT code FROM cuti.calendar_date_categories`),
+    pool.query(`SELECT id FROM cuti.organizational_units WHERE is_active AND deleted_at IS NULL`),
+  ])
   const importTypeSet = new Set(importCategories.rows.map(row => row.code))
+  const activeUnitIds = new Set(activeUnitsResult.rows.map(row => String(row.id)))
 
   const created = await transaction(async (client) => {
     let count = 0
     for (const row of rows) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue
-      if (!importTypeSet.has(row.type)) continue
-      if (!row.title || row.title.length < 3 || row.title.length > 150) continue
+      const date = String(row?.date || '').trim()
+      const type = String(row?.type || '').trim().toUpperCase()
+      const title = String(row?.title || '').trim()
+      const scopeType = String(row?.scopeType || 'ALL').trim().toUpperCase()
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+      try {
+        parseDate(date)
+      } catch {
+        continue
+      }
+      if (date < version.effective_from || (version.effective_to && date > version.effective_to)) continue
+      if (!importTypeSet.has(type)) continue
+      if (!title || title.length < 3 || title.length > 150) continue
+      if (!['ALL', 'UNIT'].includes(scopeType)) continue
+
+      let unitId = null
+      if (scopeType === 'UNIT') {
+        const candidateUnitId = optionalId(row?.unitId, 'Unit kalender')
+        if (!candidateUnitId || !activeUnitIds.has(String(candidateUnitId))) continue
+        unitId = candidateUnitId
+      }
 
       const dupCheck = await client.query(
         `SELECT id FROM cuti.work_calendar_dates
@@ -5723,7 +5744,7 @@ app.post('/api/admin/calendar/import/commit', requireAuth, asyncRoute(async (req
            AND date_type = $3
            AND COALESCE(organizational_unit_id, 0) = COALESCE($4, 0)
            AND is_active`,
-        [versionId, row.date, row.type, row.unitId]
+        [versionId, date, type, unitId]
       )
       if (dupCheck.rowCount) continue
 
@@ -5732,8 +5753,8 @@ app.post('/api/admin/calendar/import/commit', requireAuth, asyncRoute(async (req
            calendar_version_id, calendar_date, date_type, title, description,
            scope_type, organizational_unit_id, is_active, created_by, updated_by
          ) VALUES ($1,$2::date,$3,$4,$5,$6,$7,$8,$9,$9)`,
-        [versionId, row.date, row.type, row.title, row.description || null,
-         row.scopeType || 'ALL', row.unitId, row.isActive !== false, req.user.id]
+        [versionId, date, type, title, row?.description ? String(row.description).slice(0, 500) : null,
+         scopeType, unitId, row?.isActive !== false, req.user.id]
       )
       count++
     }
@@ -5804,12 +5825,12 @@ app.patch('/api/admin/calendar/:id/toggle', requireAuth, asyncRoute(async (req, 
   res.json({ ok: true })
 }))
 
-// Error handler untuk route yang didaftarkan setelah middleware error pertama.
+// Error handler tunggal setelah seluruh route terdaftar.
 app.use((error, _req, res, _next) => {
   if (error instanceof multer.MulterError) {
     const message = error.code === 'LIMIT_FILE_SIZE'
-      ? 'Ukuran file melebihi batas yang ditentukan.'
-      : 'Jumlah file melebihi batas yang ditentukan.'
+      ? 'Ukuran lampiran maksimal 10 MB per file.'
+      : 'Lampiran melebihi batas jumlah file.'
     res.status(400).json({ error: message })
     return
   }
@@ -5821,9 +5842,6 @@ app.use((error, _req, res, _next) => {
     res.status(413).json({ error: 'Ukuran permintaan terlalu besar.' })
     return
   }
-  // Error dengan properti status HTTP valid dipetakan apa pun kelasnya —
-  // cancellation.js memiliki kelas HttpError sendiri sehingga `instanceof`
-  // di sini tidak menangkapnya (semua error pembatalan dulu jatuh ke 500).
   if (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599) {
     res.status(error.status).json({ error: error.message, ...(error.details ? { details: error.details } : {}) })
     return
@@ -5833,7 +5851,21 @@ app.use((error, _req, res, _next) => {
     return
   }
   if (error?.code === '23505') {
-    res.status(409).json({ error: 'Data sudah terdaftar.' })
+    const messages = {
+      uq_users_username_lower: 'Username sudah digunakan.',
+      uq_users_email_lower: 'Email akun sudah digunakan.',
+      uq_employees_nip: 'NIP sudah terdaftar.',
+      uq_employees_nik: 'NIK sudah terdaftar.',
+      uq_employees_user: 'Pegawai sudah terhubung ke akun lain.',
+      uq_work_calendar_dates_active: 'Tanggal dengan jenis dan cakupan yang sama sudah aktif.',
+    }
+    res.status(409).json({
+      error: messages[error.constraint] || 'Data akun atau pegawai sudah terdaftar.',
+    })
+    return
+  }
+  if (error?.code === '23P01') {
+    res.status(409).json({ error: 'Data bertabrakan dengan pengajuan atau transaksi lain.' })
     return
   }
   if (error?.code === '23514' || error?.code === '23503') {
@@ -5843,3 +5875,16 @@ app.use((error, _req, res, _next) => {
   console.error('API error:', error)
   res.status(500).json({ error: 'Terjadi kesalahan saat memproses permintaan.' })
 })
+
+// Jalankan migration sebelum menerima request, lalu mulai server setelah seluruh route & error handler siap.
+;(async () => {
+  try {
+    await runMigrations(pool)
+    app.listen(port, host, () => {
+      console.log(`Cuti API berjalan di http://${host}:${port}`)
+    })
+  } catch (error) {
+    console.error('Gagal menjalankan migration:', error)
+    process.exit(1)
+  }
+})()
