@@ -1170,7 +1170,7 @@ onUnmounted(() => {
   border: 1px solid var(--control-border); border-radius: var(--radius-control); color: var(--muted); background: var(--card);
 }
 .peg-search input { width: 100%; border: 0; background: transparent; color: var(--text); font-size: 13px; }
-.peg-select { display: inline-flex; align-items: center; }
+.peg-select { display: inline-flex; align-items: center; position: relative; }
 .peg-select.peg-flex { flex: 1 1 150px; min-width: 0; }
 .peg-select select {
   width: 140px; height: 40px; padding: 0 32px 0 12px;
@@ -1179,7 +1179,7 @@ onUnmounted(() => {
 }
 .peg-year { flex: 0 0 auto; }
 .peg-year select { width: 140px; }
-.peg-select svg { position: absolute; right: 10px; color: var(--muted); pointer-events: none; }
+.peg-select svg { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .peg-filters .button { min-height: 40px; flex: 0 0 auto; }
 
 .peg-table-panel {
