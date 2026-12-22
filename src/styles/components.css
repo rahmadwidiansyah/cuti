@@ -1,0 +1,623 @@
+/* Aksi koreksi (kembalikan untuk perbaikan): amber jelas, bukan gaya navigasi. */
+.button-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.button-warning:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.button-wide {
+  width: 100%;
+}
+
+.button-lg {
+  min-height: 46px;
+  font-size: 12.5px;
+}
+
+.button-small {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.text-button,
+.row-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-dark);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.text-button:hover,
+.row-link:hover {
+  text-decoration: underline;
+}
+
+.content-stack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-tabs button {
+  min-height: 46px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-tabs button[aria-pressed="true"] {
+  border-bottom-color: var(--primary);
+  color: var(--ink);
+}
+
+.admin-filter-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.4fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--subtle);
+}
+
+.admin-filter-row .button {
+  min-width: 104px;
+}
+
+.admin-filter-row.account-filter {
+  grid-template-columns: minmax(200px, 1fr) auto;
+}
+
+.admin-management .table-wrap table {
+  min-width: 760px;
+}
+
+.admin-cards {
+  display: none;
+}
+
+.role-field {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+}
+
+.role-field legend {
+  padding: 0 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.role-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 4px 12px;
+}
+
+.role-option,
+.account-active-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.role-option:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.role-option input,
+.account-active-option input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+.role-field > small {
+  display: block;
+  margin-top: 5px;
+}
+
+/* Role field used inside modal forms */
+.role-field-wrap {
+  grid-column: 1 / -1;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+}
+.role-field-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.role-field-wrap > small {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.account-active-option {
+  width: fit-content;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.admin-management .text-button {
+  min-height: 36px;
+  flex: 0 0 auto;
+}
+
+.admin-management .section-heading > .button,
+.admin-cards .button {
+  min-height: 44px;
+}
+
+.section-heading,
+.panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.section-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.section-heading .muted {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.employee-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 20px;
+}
+
+.balance-panel {
+  background: var(--card);
+}
+
+.panel-heading h2 {
+  margin-top: 8px;
+  font-size: 34px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-heading h2 span {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.panel-heading.simple {
+  margin-bottom: 4px;
+}
+
+.panel-heading.simple h2 {
+  font-size: 16px;
+}
+
+.balance-breakdown {
+  display: grid;
+  gap: 12px;
+}
+
+.balance-legend,
+.balance-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.balance-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.balance-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.balance-facts {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.attachment-list,
+.event-list,
+.day-list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.returned-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-panel);
+  background: var(--warning-bg);
+}
+
+.returned-banner strong {
+  font-size: 13px;
+}
+
+.returned-banner p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+
+.queue-cards {
+  display: none;
+}
+
+.record-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+}
+
+.record-card > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.record-card > p {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.record-card > small {
+  font-size: 11px;
+}
+
+.record-card .button {
+  justify-self: start;
+  margin-top: 2px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+
+th {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--text);
+  line-height: 1.45;
+  vertical-align: middle;
+}
+
+tbody tr:hover {
+  background: var(--subtle);
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+td strong,
+td small {
+  display: block;
+}
+
+td small {
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tone-success {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.tone-warning {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.tone-danger {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.tone-info {
+  background: var(--info-bg);
+  color: var(--info-text);
+  border-color: var(--info-border);
+}
+
+.tone-neutral {
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+  border-color: var(--neutral-border);
+}
+
+.empty-state,
+.state-message {
+  padding: 32px 16px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.empty-inline {
+  padding-top: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.alert-danger {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.alert-success {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.alert-neutral {
+  border-color: var(--neutral-border);
+  background: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.alert-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+/* Modal: satu sistem untuk withdraw, pembatalan, dan form (overlay DS 6.4). */
+.modal-backdrop,
+.modal-backdrop-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 47, 58, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+  backdrop-filter: blur(2px);
+}
+
+.modal-card,
+.modal-form-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-modal);
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-header,
+.modal-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-header h3,
+.modal-form-header h3 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.modal-body,
+.modal-form-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+/* Panduan cuti */
+.guide-modal { max-width: 540px; }
+.guide-body > p { margin: 0; font-size: 12px; }
+.guide-steps { display: grid; gap: 12px; margin: 0; padding-left: 20px; }
+.guide-steps li { padding-left: 4px; }
+.guide-steps strong { display: block; color: var(--ink); font-size: 12.5px; }
+.guide-steps span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.guide-hint { margin: 0 !important; padding: 10px 12px; border-radius: var(--radius-control); background: var(--primary-tint); color: var(--text) !important; font-size: 11px !important; }
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.directory-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 86px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+}
+
+.metric-card > div {
+  display: grid;
+  gap: 4px;
+}
+
+.metric-card p {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.metric-card strong {
+  color: var(--ink);
+  font-size: 23px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-card small {
+  font-size: 11px;
+}
+
+.metric-blue {
+  border-bottom-color: var(--primary);
+}
+
+.metric-amber {
+  border-bottom-color: var(--reserved);
+}
+
+.metric-neutral {
+  border-bottom-color: var(--available);
+}
+

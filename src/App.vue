@@ -33,6 +33,11 @@ import StateView from './components/StateView.vue'
 import { statusLabel } from './status.js'
 import { navItemsFor } from './nav.js'
 import { formatDateRange } from './dates.js'
+import { api, errorText } from './api.js'
+import { createSignaturePad } from './useSignaturePad.js'
+import { roleLabelFor, formatNumber, formatDate, formatNotifDate, formatDateTime, categoryLabel } from './format.js'
+import LoginPage from './components/LoginPage.vue'
+import VerifyPage from './components/VerifyPage.vue'
 
 const user = ref(null)
 const calendarRef = ref(null)
@@ -106,7 +111,7 @@ const existingAttachments = ref([])
 const signatureFile = ref(null)
 const signatureCanvas = ref(null)
 const hasDrawnSignature = ref(false)
-let drawingSignature = false
+const { startSignatureDraw, drawSignature, endSignatureDraw, clearSignatureCanvas } = createSignaturePad(signatureCanvas, hasDrawnSignature)
 const dashboard = ref(null)
 const queue = ref([])
 const history = ref([])
@@ -473,16 +478,6 @@ const canRetryLoad = computed(() =>
   ['dashboard', 'queue', 'directory', 'history', 'detail', 'request-form'].includes(view.value),
 )
 
-function roleLabelFor(code) {
-  return ({
-    EMPLOYEE: 'Pegawai',
-    ADMIN: 'Admin',
-    HR_ANALYST: 'SDM',
-    KASUBAG: 'Kasubag',
-    KEPSTA: 'Kepsta',
-    PPK: 'PPK',
-  })[code] || 'Pegawai'
-}
 
 function queueTitle() {
   const codes = user.value?.roles?.map((role) => role.code) || []
@@ -494,49 +489,6 @@ function queueTitle() {
   return 'Antrean cuti'
 }
 
-function formatNumber(value) {
-  return new Intl.NumberFormat('id-ID').format(Number(value || 0))
-}
-
-function formatDate(value, options = {}) {
-  if (!value) return '—'
-  const date = new Date(`${String(value).slice(0, 10)}T12:00:00Z`)
-  if (Number.isNaN(date.valueOf())) return '—'
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-    ...options,
-  }).format(date)
-}
-
-function formatNotifDate(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return '—'
-  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
-}
-
-function formatDateTime(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))
-}
-
-function categoryLabel(code) {
-  return ({
-    PNS_TU: 'PNS · TU',
-    PNS: 'PNS · non-TU',
-    PPPK_PPNPN_TU: 'PPPK/PPNPN · TU',
-    PPPK_PPNPN: 'PPPK/PPNPN · non-TU',
-    KONTRAK: 'Kontrak',
-  })[code] || code || '—'
-}
 
 function canViewPreview(detail) {
   if (!detail) return false
@@ -546,30 +498,6 @@ function canViewPreview(detail) {
          role.includes('KASUBAG') || role.includes('KEPSTA') || role.includes('PPK')
 }
 
-function errorText(error) {
-  return error instanceof Error ? error.message : 'Permintaan gagal. Coba lagi.'
-}
-
-async function api(path, options = {}) {
-  const headers = new Headers(options.headers || {})
-  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
-  }
-  const response = await fetch(`/api${path}`, {
-    credentials: 'same-origin',
-    ...options,
-    headers,
-  })
-  const contentType = response.headers.get('content-type') || ''
-  const data = contentType.includes('application/json') ? await response.json() : null
-  if (!response.ok) {
-    const error = new Error(data?.error || `Permintaan gagal (${response.status}).`)
-    error.status = response.status
-    error.details = data?.details || null
-    throw error
-  }
-  return data
-}
 
 function historyQueryString(includePagination = true) {
   const params = new URLSearchParams()
@@ -1035,47 +963,6 @@ async function removeExistingAttachment(id) {
   }
 }
 
-function signaturePoint(event, canvas) {
-  const rect = canvas.getBoundingClientRect()
-  return {
-    x: (event.clientX - rect.left) * (canvas.width / rect.width),
-    y: (event.clientY - rect.top) * (canvas.height / rect.height),
-  }
-}
-
-function startSignatureDraw(event) {
-  drawingSignature = true
-  const canvas = event.currentTarget
-  const point = signaturePoint(event, canvas)
-  const ctx = canvas.getContext('2d')
-  ctx.strokeStyle = '#142f3a'
-  ctx.lineWidth = 2
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(point.x, point.y)
-  hasDrawnSignature.value = true
-}
-
-function drawSignature(event) {
-  if (!drawingSignature) return
-  const canvas = event.currentTarget
-  const point = signaturePoint(event, canvas)
-  const ctx = canvas.getContext('2d')
-  ctx.lineTo(point.x, point.y)
-  ctx.stroke()
-}
-
-function endSignatureDraw() {
-  drawingSignature = false
-}
-
-function clearSignatureCanvas() {
-  const canvas = signatureCanvas.value
-  if (!canvas) return
-  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height)
-  hasDrawnSignature.value = false
-}
-
 function saveDrawnSignature() {
   const canvas = signatureCanvas.value
   if (!canvas || !hasDrawnSignature.value) {
@@ -1279,74 +1166,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <main v-if="view === 'login'" class="login-page">
-    <section class="login-brand">
-      <div class="brand-lockup">
-        <span class="brand-mark">TU</span>
-        <span><strong>TU DIGITAL</strong><small>Modul pengelolaan cuti</small></span>
-      </div>
-      <div class="login-message">
-        <h1>Pengajuan cuti dalam satu alur yang jelas.</h1>
-        <p>Ajukan cuti, pantau saldo, dan lihat posisi pengajuan tanpa berpindah proses.</p>
-      </div>
-      <p class="login-footer">Aplikasi internal · TU Digital</p>
-    </section>
-    <section class="login-panel">
-      <form class="login-card" @submit.prevent="signIn">
-        <p class="eyebrow">AKSES PEGAWAI DAN PETUGAS</p>
-        <h2>Masuk ke akun</h2>
-        <p class="muted">Gunakan akun TU Digital yang diberikan administrator.</p>
-        <p v-if="pageError" class="alert alert-danger" role="alert">{{ pageError }}</p>
-        <label for="username">Nama pengguna</label>
-        <input id="username" v-model.trim="loginForm.username" autocomplete="username" required />
-        <label for="password">Kata sandi</label>
-        <input id="password" v-model="loginForm.password" type="password" autocomplete="current-password" required />
-        <button class="button button-primary button-wide" type="submit" :disabled="loading">
-          {{ loading ? 'Memeriksa akun…' : 'Masuk' }}
-        </button>
-        <p v-if="isDevelopment" class="demo-hint">
-          Untuk seed lokal: akun demo memakai kata sandi <strong>Cuti123!</strong>. Jangan gunakan akun seed di luar lingkungan demo.
-        </p>
-      </form>
-
-      <!-- Bubble login cepat (hanya di development) -->
-      <div v-if="isDevelopment" class="demo-login-bubble">
-        <div v-if="demoBubbleOpen" class="demo-bubble-menu" role="menu" aria-label="Pilih akun demo">
-          <div class="demo-bubble-head">
-            <div>
-              <strong>Masuk sebagai</strong>
-              <small>Pilih peran untuk mengisi kredensial otomatis</small>
-            </div>
-            <button class="demo-bubble-close" type="button" @click="demoBubbleOpen = false" aria-label="Tutup">
-              <X :size="16" aria-hidden="true" />
-            </button>
-          </div>
-          <ul class="demo-bubble-list">
-            <li v-for="account in demoAccounts" :key="account.username">
-              <button type="button" role="menuitem" @click="fillDemoAccount(account)">
-                <span class="demo-account-mark" aria-hidden="true">{{ account.label.slice(0, 1) }}</span>
-                <span class="demo-account-text">
-                  <strong>{{ account.label }}</strong>
-                  <small>{{ account.username }} · {{ account.role }}</small>
-                </span>
-              </button>
-            </li>
-          </ul>
-          <p class="demo-bubble-foot">Kata sandi diisi otomatis: <strong>{{ demoPassword }}</strong></p>
-        </div>
-        <button
-          class="demo-bubble-toggle"
-          :class="{ open: demoBubbleOpen }"
-          type="button"
-          :aria-expanded="demoBubbleOpen"
-          aria-label="Pilih akun demo"
-          @click="demoBubbleOpen = !demoBubbleOpen"
-        >
-          <UsersRound :size="20" aria-hidden="true" />
-        </button>
-      </div>
-    </section>
-  </main>
+  <LoginPage v-if="view === 'login'" :form="loginForm" :error="pageError" :loading="loading"
+    :show-demo="isDevelopment" v-model:bubble-open="demoBubbleOpen" :accounts="demoAccounts"
+    :demo-password="demoPassword" @submit="signIn" @fill="fillDemoAccount" />
 
   <div v-else class="app-shell">
     <AppTopBar
@@ -1687,34 +1509,7 @@ onMounted(() => {
 
         <AuditLogManagement v-else-if="view === 'audit'" ref="auditRef" />
 
-        <section v-else-if="view === 'verify'" class="content-stack">
-          <section class="panel">
-            <header class="panel-heading">
-              <h2>Verifikasi dokumen</h2>
-            </header>
-            <form class="admin-filter-row" @submit.prevent="verifyDocument">
-              <div class="field">
-                <label for="verify-token">Token verifikasi</label>
-                <input id="verify-token" v-model="verifyToken" type="text" placeholder="Token dari QR code" />
-              </div>
-              <button class="button button-primary" type="submit">Periksa</button>
-            </form>
-            <p v-if="verifyError" class="alert alert-danger">{{ verifyError }}</p>
-            <div v-if="verifyResult" class="verify-result">
-              <p><strong>{{ verifyResult.document.requestNumber }}</strong> · {{ statusLabel(verifyResult.document.requestStatus) }}</p>
-              <p class="muted">{{ verifyResult.document.employeeName }} · {{ verifyResult.document.employeeCategory }}</p>
-              <p class="muted">Nomor surat: {{ verifyResult.document.letterNumber || '—' }}</p>
-              <p class="muted">Hash dokumen: <code>{{ verifyResult.document.sha256 }}</code></p>
-              <h3>Penandatangan ({{ verifyResult.signatures.length }})</h3>
-              <ul>
-                <li v-for="(sig, index) in verifyResult.signatures" :key="index">
-                  {{ sig.signer_role_code }} — {{ sig.signer_name }}<span v-if="sig.decision"> ({{ sig.decision }})</span>
-                </li>
-              </ul>
-            </div>
-          </section>
-        </section>
-
+        <VerifyPage v-else-if="view === 'verify'" v-model:token="verifyToken" :error="verifyError" :result="verifyResult" @submit="verifyDocument" />
         <RequestDetail
           v-if="view === 'detail' && employeeView && requestDetail"
           :request="requestDetail"

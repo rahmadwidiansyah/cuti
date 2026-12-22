@@ -1,5 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { categoryLabel, num, signed, initials, formatRange, dateText, formatDate, formatDateTime, transactionLabel, transactionTone } from '../adminDirectoryFormat.js'
+import { api } from '../api.js'
 import {
   AlertCircle,
   ArrowLeft,
@@ -72,24 +74,6 @@ const allocateForm = reactive({ days: 12, reason: 'Alokasi awal kuota cuti tahun
 const leaveHistory = ref([])
 const leaveHistoryLoading = ref(false)
 
-const categoryLabel = {
-  PNS_TU: 'PNS · TU',
-  PNS: 'PNS · non-TU',
-  PPPK_PPNPN_TU: 'PPPK/PPNPN · TU',
-  PPPK_PPNPN: 'PPPK/PPNPN · non-TU',
-  KONTRAK: 'Kontrak',
-}
-const transactionLabels = {
-  ALLOCATION: 'Alokasi kuota',
-  CARRY_OVER: 'Carry-over',
-  ADJUSTMENT: 'Penyesuaian',
-  RESERVATION: 'Reservasi',
-  RELEASE: 'Pelepasan reservasi',
-  CONSUMPTION: 'Pemakaian cuti',
-  RESTORATION: 'Pemulihan saldo',
-}
-const monthShort = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
-const nf = new Intl.NumberFormat('id-ID')
 
 const filtered = computed(() => {
   const term = applied.q.trim().toLocaleLowerCase('id')
@@ -124,91 +108,7 @@ const adjustmentHint = computed(() => {
   return ''
 })
 
-function num(value) {
-  if (value === null || value === undefined || value === '') return '—'
-  return nf.format(Number(value))
-}
 
-function signed(value) {
-  const number = Number(value || 0)
-  return number > 0 ? `+${nf.format(number)}` : nf.format(number)
-}
-
-function initials(name) {
-  return String(name || '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(part => part[0].toUpperCase())
-    .join('') || '?'
-}
-
-function formatRange(item) {
-  const leave = item.currentLeave
-  if (!leave?.startDate) return '-'
-  const start = new Date(`${String(leave.startDate).slice(0, 10)}T12:00:00Z`)
-  const end = new Date(`${String(leave.endDate).slice(0, 10)}T12:00:00Z`)
-  if (Number.isNaN(start.valueOf()) || Number.isNaN(end.valueOf())) return '-'
-  const part = (date) => `${date.getUTCDate()} ${monthShort[date.getUTCMonth()]}`
-  return `${part(start)}-${part(end)} ${end.getUTCFullYear()}`
-}
-
-function dateText(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return '—'
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date)
-}
-
-function formatDate(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return '—'
-  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
-}
-
-function formatDateTime(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return '—'
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  }).format(date)
-}
-
-function transactionLabel(type) {
-  return transactionLabels[type] || type || '—'
-}
-
-function transactionTone(days) {
-  if (Number(days) > 0) return 'success'
-  if (Number(days) < 0) return 'danger'
-  return 'neutral'
-}
-
-async function api(path, options = {}) {
-  const response = await fetch(`/api${path}`, {
-    credentials: 'same-origin',
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(options.headers || {}),
-    },
-  })
-  const data = await response.json().catch(() => null)
-  if (!response.ok) {
-    const failure = new Error(data?.error || `Permintaan gagal (${response.status}).`)
-    failure.details = data?.details || null
-    throw failure
-  }
-  return data
-}
 
 async function load() {
   loading.value = true

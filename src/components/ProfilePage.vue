@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { api } from '../api.js'
 import { Camera, CheckCircle2, Download, Eye, FileImage, Loader2, RotateCcw, ShieldCheck, Trash2, Upload, UserRound } from 'lucide-vue-next'
 import { confirmAction, successDialog } from '../sweetalert.js'
 
@@ -44,20 +45,6 @@ function formatDate(v) {
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(v))
 }
 
-async function api(path, options = {}) {
-  const headers = new Headers(options.headers || {})
-  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
-  }
-  const response = await fetch(`/api${path}`, { credentials: 'same-origin', ...options, headers })
-  const data = await response.json().catch(() => null)
-  if (!response.ok) {
-    const err = new Error(data?.error || 'Permintaan gagal.')
-    err.status = response.status
-    throw err
-  }
-  return data
-}
 
 async function loadProfile() {
   loading.value = true

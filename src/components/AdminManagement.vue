@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { api } from '../api.js'
 import { X } from 'lucide-vue-next'
 import { confirmAction, successDialog } from '../sweetalert.js'
 import StatusPill from './StatusPill.vue'
@@ -94,18 +95,6 @@ function dateTimeLabel(value) {
   }).format(new Date(value))
 }
 
-async function api(path, options = {}) {
-  const headers = new Headers(options.headers || {})
-  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const response = await fetch(`/api${path}`, {
-    credentials: 'same-origin',
-    ...options,
-    headers,
-  })
-  const data = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.error || `Permintaan gagal (${response.status}).`)
-  return data
-}
 
 async function loadEmployees() {
   loading.value = true

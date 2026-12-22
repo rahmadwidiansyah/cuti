@@ -10,7 +10,12 @@ export default defineConfig({
     // Terima request dengan Host header dari domain Cloudflare Tunnel
     allowedHosts: true,
     proxy: {
-      '/api': 'http://127.0.0.1:3001',
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        // Pertahankan Host browser (:5173); kalau ditulis ulang ke :3001,
+        // Origin !== Host dan API menolak semua POST dengan 403.
+        changeOrigin: false,
+      },
     },
   },
 })

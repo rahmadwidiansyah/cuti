@@ -1,0 +1,360 @@
+@media (max-width: 1200px) {
+  :root { --sidebar-w: 220px; }
+
+  .app-shell {
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  }
+
+  .sidebar {
+    width: var(--sidebar-w);
+  }
+
+  .main-content {
+    padding-inline: 20px;
+  }
+
+  .directory-filters {
+    grid-template-columns: minmax(160px, 1.4fr) repeat(2, minmax(130px, 1fr));
+  }
+
+  .admin-filter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-filter-row .field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .admin-filter-row .button {
+    justify-self: start;
+  }
+
+  .filter-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1024px) {
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    gap: 12px;
+    height: 64px;
+    padding: 0 20px;
+  }
+
+  .topbar-brand-cell {
+    flex: 0 0 auto;
+    height: auto;
+    padding-left: 0;
+    border-right: 0;
+  }
+
+  .topbar-main {
+    flex: 1;
+    height: auto;
+    padding: 0;
+    gap: 12px;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .topbar-search { flex: 1 1 auto; max-width: none; }
+  .account-copy { display: none; }
+
+  .main-content {
+    width: 100%;
+    padding: 24px;
+  }
+
+  .employee-overview,
+  .request-layout,
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview-panel {
+    position: static;
+  }
+
+  .directory-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .directory-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filter-actions {
+    grid-column: 1 / -1;
+  }
+
+  .login-page {
+    grid-template-columns: minmax(0, 0.8fr) minmax(380px, 1.2fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .account {
+    gap: 7px;
+  }
+
+  .account > span:last-child {
+    display: none;
+  }
+
+  .account-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .topbar .button {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-lockup strong {
+    font-size: 12px;
+  }
+
+  .brand-lockup small {
+    font-size: 9px;
+  }
+
+  .content-stack {
+    gap: 14px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .employee-overview,
+  .metrics-grid,
+  .directory-metrics,
+  .form-grid,
+  .directory-filters,
+  .admin-filter-row,
+  .admin-filter-row.account-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-span,
+  .filter-actions,
+  .admin-filter-row .field:first-child {
+    grid-column: auto;
+  }
+
+  .admin-tabs {
+    gap: 12px;
+  }
+
+  .admin-tabs button {
+    flex: 1;
+    min-height: 48px;
+    padding-inline: 4px;
+  }
+
+  .admin-filter-row {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .admin-filter-row .button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .admin-management .button-small,
+  .admin-management .text-button {
+    min-height: 44px;
+  }
+
+  .role-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel-heading h2 {
+    font-size: 28px;
+  }
+
+  .balance-facts {
+    display: grid;
+    gap: 7px;
+  }
+
+  .returned-banner {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .returned-banner .button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+  }
+
+  .section-heading .text-button {
+    min-height: 44px;
+    flex: 0 0 auto;
+  }
+
+  .table-wrap {
+    display: none;
+  }
+
+  .admin-cards {
+    display: grid;
+    gap: 10px;
+  }
+
+  .queue-cards {
+    display: grid;
+    gap: 10px;
+  }
+
+  .directory-cards {
+    display: grid;
+    gap: 10px;
+  }
+
+  .directory-cards:empty {
+    display: none;
+  }
+
+  .directory-filters {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .filter-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .filter-actions .button {
+    min-height: 44px;
+  }
+
+  .directory-card-heading {
+    flex-direction: column;
+  }
+
+  .pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pagination > div {
+    width: 100%;
+  }
+
+  .pagination .button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .form-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions .button {
+    min-height: 46px;
+  }
+
+  .detail-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-list {
+    grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr);
+  }
+
+  .action-panel .button {
+    min-height: 46px;
+  }
+
+  .login-page {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .login-brand {
+    min-height: 0;
+    gap: 32px;
+    padding: 20px;
+  }
+
+  .login-message {
+    padding: 18px 0;
+  }
+
+  .login-message h1 {
+    font-size: 30px;
+  }
+
+  .login-message > p:last-child {
+    font-size: 13px;
+  }
+
+  .login-footer {
+    display: none;
+  }
+
+  .login-panel {
+    display: block;
+    padding: 16px;
+  }
+
+  .login-card {
+    gap: 12px;
+    padding: 22px 18px;
+  }
+
+  .login-card h2 {
+    font-size: 23px;
+  }
+
+  .login-card .button {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

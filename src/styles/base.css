@@ -1,0 +1,329 @@
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-weight: 400;
+  font-size: 14px;
+
+  --page: #f3f6fa;
+  --card: #ffffff;
+  --canvas: #f8fafc;
+  --line: #e2e8f0;
+  --subtle: #f7f9fc;
+  --primary-tint: #f4f8ff;
+  --primary-soft: #e9f1ff;
+  --primary: #0d6efd;
+  --primary-dark: #0b5ed7;
+  --ink: #142f3a;
+  --text: #3d525c;
+  --muted: #5a6f78;
+  --border: #e1e9f1;
+  --divider: #edf2f7;
+  --control-border: #8494a1;
+  --success-bg: #e4f7ec;
+  --success-text: #0b6b45;
+  --success-border: #b9e6cc;
+  --warning-bg: #fff6de;
+  --warning-text: #8a5a00;
+  --warning-border: #f2d79a;
+  --danger-bg: #fde9e9;
+  --danger-text: #a11d1d;
+  --danger-border: #f4c6c6;
+  --info-bg: #e9f1ff;
+  --info-text: #1b4fbf;
+  --info-border: #c9dafb;
+  --neutral-bg: #edf2f6;
+  --neutral-text: #3d525c;
+  --neutral-border: #d8e2ea;
+  --teal-bg: #e3f4f1;
+  --teal-text: #0a6b60;
+  --teal-border: #b7ded7;
+  /* Palet bar saldo (Design System 9.18): terpakai = primary, reservasi, tersedia. */
+  --reserved: #e9a23b;
+  --available: #cbd8e4;
+  /* Kontrol nonaktif (Design System 4.5.6). */
+  --disabled-bg: #f2f5f9;
+  --disabled-text: #6b7f8c;
+  --disabled-border: #c9d3dc;
+  /* Teks di atas permukaan gelap (topbar mobile, drawer, sisi login). */
+  --on-dark: #ffffff;
+  --on-dark-muted: #c8d5dc;
+  --on-dark-faint: #9aaeb8;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-modal: 16px;
+  /* Skala jarak bersama (kelipatan 4 px) dipakai desktop dan mobile. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --header-gap: var(--space-5);
+  --sidebar-w: 248px;
+  --drawer-w: 280px;
+  --mobile-topbar-h: 64px;
+  /* Elevasi: hanya dropdown/popover dan modal (Design System 6.4). */
+  --shadow-dropdown: 0 8px 24px rgba(20, 47, 58, 0.12);
+  --shadow-modal: 0 24px 64px rgba(20, 47, 58, 0.24);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+html {
+  min-width: 320px;
+  scroll-padding-bottom: 88px;
+  /* Sisakan ruang scrollbar permanen agar halaman tidak bergeser ±15px
+     saat konten pindah antara "perlu scroll" dan "muat layar". */
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--page);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+select,
+input[type="file"],
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+button {
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--primary-dark);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+dt {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--ink);
+}
+
+h1 {
+  font-size: clamp(22px, 1.8vw, 26px);
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+
+small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.muted,
+.page-subtitle {
+  color: var(--muted);
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-areas:
+    "top top"
+    "side main";
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  grid-template-rows: 72px minmax(calc(100vh - 72px), auto);
+  min-height: 100vh;
+}
+
+.topbar {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  grid-area: top;
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+  height: 72px;
+  background: var(--card);
+}
+
+/* Sel brand topbar tepat selebar sidebar: garisnya jadi satu vertikal utuh. */
+.topbar-brand-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding-left: 24px;
+  border-right: 1px solid var(--border);
+}
+
+.topbar-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 24px 0 32px;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.brand-lockup strong {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.brand-lockup small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.brand-mark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.topbar-divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 72px;
+  align-self: stretch;
+  background: var(--border);
+}
+.topbar-divider-short { height: 32px; align-self: center; }
+
+.topbar-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 560px;
+  max-width: 560px;
+  min-width: 120px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--subtle);
+  color: var(--muted);
+}
+.topbar-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.topbar-search input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.topbar-search input::placeholder { color: var(--muted); }
+
+.topbar-right,
+.account {
+  display: flex;
+  align-items: center;
+}
+
+.topbar-right {
+  gap: 12px;
+  margin-left: auto;
+  position: relative;
+}
+
+.notification-center {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
